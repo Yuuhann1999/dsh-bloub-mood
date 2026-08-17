@@ -121,28 +121,29 @@ window.__ModuleLoader__.load({
 		}
 
 		/**
-		 * 改造 BrandWordmark：⚫ Yuuhann [RC]
+		 * 改造 BrandWordmark：⚫ Yuuhann [工作台]
 		 * - 鲸鱼 g[clipPath*=whale-clip] 隐藏，原位放 SVG <image> 动图
 		 * - 字母 path（svg 直接子级的 path）全部隐藏，同位放 SVG <text> "Yuuhann"
-		 *   （fill=currentColor 跟随主题；字体继承 UI 字体栈加粗，风格参考原版）
-		 * - RC 徽章（rect + g[badge-clip]）与 defs 保留，布局不变
-		 * SVG viewBox 0 0 182 24：鲸鱼 x≈0-23，文字 x≈28-128，徽章 x≈129-181。
-		 * 排版参数由原版字母 path 坐标反推：y范围7.65~21.6 → 基线19、字号15、起点28。
+		 * - HARNESS 徽章：字母 path 隐藏，rect 缩窄并平移到紧挨文字，内插反色
+		 *   <text> "工作台"（3 汉字，字号 9，底板宽度自适应）
+		 * SVG viewBox 0 0 182 24。排版参数由原版 path 坐标反推。
 		 */
 		var WORD_TEXT = "Yuuhann";
+		var BADGE_TEXT = "工作台";
+		/** 徽章与主文字的间距（viewBox 单位） */
+		var BADGE_GAP = 5;
 
 		function replaceWordmark(svg, mood) {
 			var url = assetDataUrl(mood);
 			if (!url) return;
-			// 定位鲸鱼 g（clipPath 引用 whale-clip）
+			// 定位鲸鱼 g 和徽章 g
 			var gs = svg.querySelectorAll("g");
 			var whaleG = null;
+			var badgeG = null;
 			for (var i = 0; i < gs.length; i += 1) {
 				var cp = gs[i].getAttribute("clip-path") || gs[i].getAttribute("clipPath") || "";
-				if (cp.indexOf("whale-clip") !== -1) {
-					whaleG = gs[i];
-					break;
-				}
+				if (cp.indexOf("whale-clip") !== -1 && whaleG === null) whaleG = gs[i];
+				if (cp.indexOf("badge-clip") !== -1 && badgeG === null) badgeG = gs[i];
 			}
 			if (whaleG === null) return;
 
@@ -177,7 +178,7 @@ window.__ModuleLoader__.load({
 				}
 			}
 
-			// ③ 插入 "Yuuhann" 文字（fill=currentColor，加粗，风格参考原版字标）
+			// ③ 插入 "Yuuhann" 主文字（fill=currentColor，加粗，风格参考原版字标）
 			var text = svg.querySelector("text.dsh-bloub-mood-word");
 			if (text === null) {
 				var ns2 = "http://www.w3.org/2000/svg";
@@ -194,6 +195,52 @@ window.__ModuleLoader__.load({
 				svg.insertBefore(text, whaleG);
 			}
 			if (text.textContent !== WORD_TEXT) text.textContent = WORD_TEXT;
+
+			// ④ 徽章改造：HARNESS 字母隐藏 → rect 缩窄+平移到紧挨主文字 → 反色"工作台"
+			//    （badgeG 内的字母 path 隐藏；徽章 g 本身保留——clipPath 跟着 rect 走没意义但无害）
+			if (badgeG !== null) {
+				var bpaths = badgeG.querySelectorAll("path");
+				for (var b = 0; b < bpaths.length; b += 1) {
+					if (bpaths[b].style.display !== "none")
+						bpaths[b].style.setProperty("display", "none", "important");
+				}
+			}
+			var badgeRect = svg.querySelector("rect");
+			var badgeText = svg.querySelector("text.dsh-bloub-mood-badge");
+			if (badgeRect !== null) {
+				// 主文字实测宽度（getBBox 真浏览器可用；jsdom 回退估算：字数×字号×0.58）
+				var wordW = 7 * 15 * 0.58;
+				try {
+					if (text.getBBox && typeof text.getBBox === "function") {
+						var bb = text.getBBox();
+						if (bb && bb.width > 0) wordW = bb.width;
+					}
+				} catch (e) {}
+				var pad = 4.5; // 徽章左右内边距
+				var bw = BADGE_TEXT.length * 9 + pad * 2; // 3 汉字×字号9 + 两侧padding
+				var bx = 28 + wordW + BADGE_GAP;
+				if (badgeRect.getAttribute("x") !== String(bx))
+					badgeRect.setAttribute("x", String(bx));
+				if (badgeRect.getAttribute("width") !== String(bw))
+					badgeRect.setAttribute("width", String(bw));
+				if (badgeText === null) {
+					var ns3 = "http://www.w3.org/2000/svg";
+					badgeText = document.createElementNS(ns3, "text");
+					badgeText.setAttribute("class", "dsh-bloub-mood-badge");
+					badgeText.setAttribute("y", "16.2");
+					badgeText.setAttribute("fill", "var(--dsw-alias-label-primary-inverted)");
+					badgeText.setAttribute("font-size", "9");
+					badgeText.setAttribute("font-weight", "600");
+					badgeText.setAttribute("letter-spacing", "0.5");
+					badgeText.setAttribute("text-anchor", "middle");
+					badgeText.textContent = BADGE_TEXT;
+					svg.appendChild(badgeText);
+				}
+				if (badgeText.textContent !== BADGE_TEXT) badgeText.textContent = BADGE_TEXT;
+				var cx = bx + bw / 2; // 底板水平中心
+				if (badgeText.getAttribute("x") !== String(cx))
+					badgeText.setAttribute("x", String(cx));
+			}
 		}
 
 		/** 计算替换尺寸：优先布局尺寸，回退 width/height 属性，最后 24px */
@@ -228,7 +275,7 @@ window.__ModuleLoader__.load({
 			}
 			// wordmark 里的孤儿 <image>/<text>：所在 svg 已不是 wordmark 则删
 			var inners = document.querySelectorAll(
-				"svg image.dsh-bloub-mood-logo, svg text.dsh-bloub-mood-word",
+				"svg image.dsh-bloub-mood-logo, svg text.dsh-bloub-mood-word, svg text.dsh-bloub-mood-badge",
 			);
 			for (var k = 0; k < inners.length; k += 1) {
 				var im = inners[k];
