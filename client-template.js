@@ -117,7 +117,7 @@ window.__ModuleLoader__.load({
 		 * 高度小宽度大），bloub 是等宽实心圆——同样高度下圆脸视觉体量偏小。
 		 * 以高度为基准放大，宽度取同值保持圆形不变形。
 		 */
-		var SIZE_BOOST = 1.45;
+		var SIZE_BOOST = 1.25;
 
 		/** 替换一个鲸鱼 svg：隐藏它，紧邻插入动图 img */
 		function replaceWhale(svg, mood) {
