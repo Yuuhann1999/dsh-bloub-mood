@@ -1,21 +1,17 @@
 // dsh-bloub-mood — browser half (client plugin bundle).
 //
 // 动态心情图标：按会话状态（running / pendingInteraction / completed / idle / sleepy）
-// 切换 favicon 和界内鲸鱼 logo（侧栏 + 首页 hero + 任何 FishLogo 出现处）
-// 为 bloub 动画 SVG（素材内嵌，data URL 加载）。
+// 切换 favicon 和界内 logo 为 bloub 动画 SVG。
 //
-// 替换策略：签名匹配（whale hunter）——扫描所有 <svg>，path d 以
-// M22.9168 开头（FishLogo 鲸鱼）即视为原生 logo，隐藏并注入等尺寸动图。
+// 可配置（设置 → 心情图标 / Mood）：
+// - 形状（8 种）与颜色（12 种，运行时替换 SVG 身体色，素材以 encre 内嵌）
+// - 主字标文字（默认 "Yuuhann"）与徽章文字（默认 "工作台"，留空隐藏徽章）
+// 表情固定映射会话状态，不开放配置。
 //
-// 与 React 共存的三条铁律（踩坑总结）：
-// 1. 隐藏原生 svg 用内联 style 而非 class——React 重渲染会整体重写 className，
-//    但 FishLogo 不设 style prop，内联 display:none 能活过重渲染
-// 2. 每次 hunt 先清扫孤儿 img（不紧邻鲸鱼的替换图一律删除）——React 重建
-//    子树会让旧 img 与新 svg 错位，不清扫会不断累积黑球
-// 3. MutationObserver 同时监听 childList + class/style attribute——React 的
-//    className 重写属于 attribute 变更，只听 childList 会漏
+// 与 React 共存三铁律：内联 style 隐藏（活过 className 重写）、孤儿清扫（防累积）、
+// attribute 监听（自愈）。设置注入仿 dsh-dream-skin：settings.section + item slots。
 //
-// 此文件是模板：占位符 /*__ASSETS__*/ 由 build.mjs 替换为内嵌素材对象。
+// 此文件是模板：占位符 /*__ASSETS__*/ 由 build.mjs 替换为嵌套素材对象。
 
 window.__ModuleLoader__.load({
 	id: "dsh-bloub-mood",
@@ -24,42 +20,102 @@ window.__ModuleLoader__.load({
 		var exports = module.exports;
 		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 		let react = require("react");
+		let jsxRuntime = require("react/jsx-runtime");
 
-		//#region 内嵌素材（build.mjs 生成）
+		//#region 内嵌素材（build.mjs 生成）：EMBEDDED[shape][mood] = svg 文本（encre 墨色）
 		var EMBEDDED = /*__ASSETS__*/ {};
 		//#endregion
 
-		//#region 配置
-		/** 空闲多久后进入 sleepy（毫秒） */
+		//#region 常量与配置
+		var SHAPES = [
+			{ id: "cercle", zh: "圆形" },
+			{ id: "galet", zh: "卵石" },
+			{ id: "squircle", zh: "圆角方" },
+			{ id: "capsule", zh: "胶囊" },
+			{ id: "triangle", zh: "三角" },
+			{ id: "hexagone", zh: "六边形" },
+			{ id: "nuage", zh: "云朵" },
+			{ id: "goutte", zh: "水滴" },
+		];
+		var COLORS = [
+			{ id: "encre", zh: "墨黑", hex: "#0a0a0c" },
+			{ id: "brun", zh: "棕色", hex: "#8b5e3c" },
+			{ id: "rouge", zh: "红色", hex: "#e8483f" },
+			{ id: "orange", zh: "橙色", hex: "#f08a24" },
+			{ id: "ambre", zh: "琥珀", hex: "#f0b429" },
+			{ id: "vert", zh: "绿色", hex: "#3ecf8e" },
+			{ id: "turquoise", zh: "青绿", hex: "#2fbfa0" },
+			{ id: "bleu", zh: "蓝色", hex: "#3b93f0" },
+			{ id: "violet", zh: "紫色", hex: "#8b5cf6" },
+			{ id: "rose", zh: "玫粉", hex: "#e152b0" },
+			{ id: "gris", zh: "灰色", hex: "#a3a3a3" },
+			{ id: "creme", zh: "奶油", hex: "#f1efe9" },
+		];
+		/** 素材源色（encre）及其大写变体——换色时一并替换 */
+		var SOURCE_BODY_COLOR = "#0a0a0c";
+
 		var SLEEPY_AFTER_MS = 10 * 60 * 1000;
-
-		/** 原生 FishLogo 鲸鱼 path 签名（d 属性开头） */
 		var WHALE_PATH_PREFIX = "M22.9168";
-
-		/** BrandWordmark（展开侧栏的 鲸鱼+文字+RC徽章 横版组合）里鲸鱼 path 签名 */
 		var WORDMARK_WHALE_PREFIX = "M23.0584";
-
-		/**
-		 * 视觉尺寸放大系数。原生鲸鱼是横向扁长形（viewBox 23.16×17.04），
-		 * bloub 是等宽实心圆——同样高度下圆脸视觉体量偏小，以高度为基准放大。
-		 */
 		var SIZE_BOOST = 1.25;
+		var BADGE_GAP = 5;
 
-		/** 当前 mood（模块级，observer 兜底用） */
+		/** 配置（localStorage 持久化） */
+		var LS_KEY = "dsh-bloub-mood:config";
+		var DEFAULT_CONFIG = {
+			shape: "cercle",
+			color: "encre",
+			wordText: "Yuuhann",
+			badgeText: "工作台",
+		};
+
+		function loadConfig() {
+			var c = { ...DEFAULT_CONFIG };
+			try {
+				var raw = localStorage.getItem(LS_KEY);
+				if (raw) {
+					var saved = JSON.parse(raw);
+					for (var k in DEFAULT_CONFIG) {
+						if (saved[k] !== undefined && saved[k] !== null) c[k] = saved[k];
+					}
+				}
+			} catch (e) {}
+			if (!SHAPES.some(function (s) { return s.id === c.shape; })) c.shape = DEFAULT_CONFIG.shape;
+			if (!COLORS.some(function (s) { return s.id === c.color; })) c.color = DEFAULT_CONFIG.color;
+			return c;
+		}
+		var config = loadConfig();
+		function saveConfig() {
+			try {
+				localStorage.setItem(LS_KEY, JSON.stringify(config));
+			} catch (e) {}
+		}
+
+		/** 当前 mood（模块级） */
 		var currentMood = "idle";
 		//#endregion
 
-		//#region 素材 → data URL
+		//#region 素材 → data URL（按 shape+color+mood 缓存；换色 = 字符串替换身体色）
 		var dataUrlCache = {};
-		function assetDataUrl(key) {
+		function assetDataUrl(mood) {
+			var key = config.shape + "|" + config.color + "|" + mood;
 			if (dataUrlCache[key] !== undefined) return dataUrlCache[key];
-			var svg = EMBEDDED[key];
+			var table = EMBEDDED[config.shape] || EMBEDDED.cercle;
+			var svg = table[mood] || table.idle;
+			if (!svg && EMBEDDED.cercle) svg = EMBEDDED.cercle[mood] || EMBEDDED.cercle.idle;
 			if (!svg) return (dataUrlCache[key] = null);
+			if (config.color !== "encre") {
+				var hex = (COLORS.find(function (c) { return c.id === config.color; }) || {}).hex || SOURCE_BODY_COLOR;
+				svg = svg.split(SOURCE_BODY_COLOR).join(hex);
+			}
 			return (dataUrlCache[key] = "data:image/svg+xml," + encodeURIComponent(svg));
+		}
+		function invalidateAssets() {
+			dataUrlCache = {};
 		}
 		//#endregion
 
-		//#region favicon 操作
+		//#region favicon
 		var faviconLink = null;
 		var faviconOriginalHref = null;
 
@@ -86,7 +142,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 
-		//#region whale hunter：签名匹配替换 + 孤儿清扫 + 自愈
+		//#region whale hunter（FishLogo + BrandWordmark，自愈式）
 		var styleEl = null;
 		function injectStyles() {
 			if (styleEl !== null || typeof document === "undefined") return;
@@ -97,7 +153,6 @@ window.__ModuleLoader__.load({
 			document.head.appendChild(styleEl);
 		}
 
-		/** 判断 svg 是否是原生鲸鱼 FishLogo（按 path 签名；不管隐藏态——自愈式） */
 		function isWhaleSvg(svg) {
 			if (svg.tagName !== "svg") return false;
 			var paths = svg.querySelectorAll("path");
@@ -108,7 +163,6 @@ window.__ModuleLoader__.load({
 			return false;
 		}
 
-		/** 判断 svg 是否是 BrandWordmark（鲸鱼+文字+RC徽章 组合，viewBox 0 0 182 24） */
 		function isWordmarkSvg(svg) {
 			if (svg.tagName !== "svg") return false;
 			if (svg.getAttribute("viewBox") !== "0 0 182 24") return false;
@@ -120,23 +174,68 @@ window.__ModuleLoader__.load({
 			return false;
 		}
 
-		/**
-		 * 改造 BrandWordmark：⚫ Yuuhann [工作台]
-		 * - 鲸鱼 g[clipPath*=whale-clip] 隐藏，原位放 SVG <image> 动图
-		 * - 字母 path（svg 直接子级的 path）全部隐藏，同位放 SVG <text> "Yuuhann"
-		 * - HARNESS 徽章：字母 path 隐藏，rect 缩窄并平移到紧挨文字，内插反色
-		 *   <text> "工作台"（3 汉字，字号 9，底板宽度自适应）
-		 * SVG viewBox 0 0 182 24。排版参数由原版 path 坐标反推。
-		 */
-		var WORD_TEXT = "Yuuhann";
-		var BADGE_TEXT = "工作台";
-		/** 徽章与主文字的间距（viewBox 单位） */
-		var BADGE_GAP = 5;
+		function measureSize(svg) {
+			try {
+				var rect = svg.getBoundingClientRect();
+				if (rect && rect.height >= 8 && rect.height <= 200) {
+					return { w: rect.width || rect.height, h: rect.height };
+				}
+			} catch (e) {}
+			var w = parseFloat(svg.getAttribute("width"));
+			var h = parseFloat(svg.getAttribute("height"));
+			if (w > 0 && h > 0) return { w: w, h: h };
+			return { w: 24, h: 24 };
+		}
 
+		function sweepOrphans() {
+			var imgs = document.querySelectorAll("img.dsh-bloub-mood-logo");
+			for (var i = 0; i < imgs.length; i += 1) {
+				var img = imgs[i];
+				var next = img.nextElementSibling;
+				var attached = next !== null && next.tagName === "svg" && isWhaleSvg(next);
+				if (!attached && img.parentNode !== null) img.parentNode.removeChild(img);
+			}
+			var inners = document.querySelectorAll(
+				"svg image.dsh-bloub-mood-logo, svg text.dsh-bloub-mood-word, svg text.dsh-bloub-mood-badge",
+			);
+			for (var k = 0; k < inners.length; k += 1) {
+				var im = inners[k];
+				var root = im.closest("svg");
+				if (root === null || !isWordmarkSvg(root)) {
+					if (im.parentNode !== null) im.parentNode.removeChild(im);
+				}
+			}
+		}
+
+		function replaceWhale(svg, mood) {
+			var url = assetDataUrl(mood);
+			if (!url) return;
+			var parent = svg.parentNode;
+			if (parent === null) return;
+			var prev = svg.previousElementSibling;
+			var img =
+				prev !== null && prev.classList && prev.classList.contains("dsh-bloub-mood-logo")
+					? prev
+					: null;
+			if (img === null) {
+				var size = measureSize(svg);
+				img = document.createElement("img");
+				img.className = "dsh-bloub-mood-logo";
+				img.alt = "";
+				img.setAttribute("aria-hidden", "true");
+				img.style.width = size.h * SIZE_BOOST + "px";
+				img.style.height = size.h * SIZE_BOOST + "px";
+				parent.insertBefore(img, svg);
+			}
+			if (svg.style.display !== "none")
+				svg.style.setProperty("display", "none", "important");
+			if (img.getAttribute("src") !== url) img.setAttribute("src", url);
+		}
+
+		/** BrandWordmark 手术：⚫ <wordText> [<badgeText>]（徽章文字留空则隐藏徽章） */
 		function replaceWordmark(svg, mood) {
 			var url = assetDataUrl(mood);
 			if (!url) return;
-			// 定位鲸鱼 g 和徽章 g
 			var gs = svg.querySelectorAll("g");
 			var whaleG = null;
 			var badgeG = null;
@@ -147,7 +246,7 @@ window.__ModuleLoader__.load({
 			}
 			if (whaleG === null) return;
 
-			// ① 鲸鱼 → 黑球动图（SVG <image>，CSS 动画照常播放）
+			// ① 鲸鱼 → 动图
 			var img = svg.querySelector("image.dsh-bloub-mood-logo");
 			if (img === null) {
 				var ns = "http://www.w3.org/2000/svg";
@@ -168,7 +267,7 @@ window.__ModuleLoader__.load({
 				img.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", url);
 			}
 
-			// ② 原字母 path（svg 直接子级的 path，不含 g/defs 内的）全部隐藏
+			// ② 主字标（隐藏原字母 path，插入配置文字）
 			var kids = svg.children;
 			for (var k = 0; k < kids.length; k += 1) {
 				var node = kids[k];
@@ -177,8 +276,6 @@ window.__ModuleLoader__.load({
 						node.style.setProperty("display", "none", "important");
 				}
 			}
-
-			// ③ 插入 "Yuuhann" 主文字（fill=currentColor，加粗，风格参考原版字标）
 			var text = svg.querySelector("text.dsh-bloub-mood-word");
 			if (text === null) {
 				var ns2 = "http://www.w3.org/2000/svg";
@@ -190,14 +287,20 @@ window.__ModuleLoader__.load({
 				text.setAttribute("font-size", "15");
 				text.setAttribute("font-weight", "680");
 				text.setAttribute("letter-spacing", "0.2");
-				text.setAttribute("dominant-baseline", "auto");
-				text.textContent = WORD_TEXT;
 				svg.insertBefore(text, whaleG);
 			}
-			if (text.textContent !== WORD_TEXT) text.textContent = WORD_TEXT;
+			if (text.textContent !== config.wordText) text.textContent = config.wordText;
 
-			// ④ 徽章改造：HARNESS 字母隐藏 → rect 缩窄+平移到紧挨主文字 → 反色"工作台"
-			//    （badgeG 内的字母 path 隐藏；徽章 g 本身保留——clipPath 跟着 rect 走没意义但无害）
+			// ③ 徽章（文字留空 → 隐藏底板+文字）
+			var badgeRect = svg.querySelector("rect");
+			var badgeText = svg.querySelector("text.dsh-bloub-mood-badge");
+			if (!config.badgeText) {
+				if (badgeRect !== null && badgeRect.style.display !== "none")
+					badgeRect.style.setProperty("display", "none", "important");
+				if (badgeText !== null && badgeText.parentNode !== null)
+					badgeText.parentNode.removeChild(badgeText);
+				return;
+			}
 			if (badgeG !== null) {
 				var bpaths = badgeG.querySelectorAll("path");
 				for (var b = 0; b < bpaths.length; b += 1) {
@@ -205,121 +308,43 @@ window.__ModuleLoader__.load({
 						bpaths[b].style.setProperty("display", "none", "important");
 				}
 			}
-			var badgeRect = svg.querySelector("rect");
-			var badgeText = svg.querySelector("text.dsh-bloub-mood-badge");
-			if (badgeRect !== null) {
-				// 主文字实测宽度（getBBox 真浏览器可用；jsdom 回退估算：字数×字号×0.58）
-				var wordW = 7 * 15 * 0.58;
-				try {
-					if (text.getBBox && typeof text.getBBox === "function") {
-						var bb = text.getBBox();
-						if (bb && bb.width > 0) wordW = bb.width;
-					}
-				} catch (e) {}
-				var pad = 4.5; // 徽章左右内边距
-				var bw = BADGE_TEXT.length * 9 + pad * 2; // 3 汉字×字号9 + 两侧padding
-				var bx = 28 + wordW + BADGE_GAP;
-				if (badgeRect.getAttribute("x") !== String(bx))
-					badgeRect.setAttribute("x", String(bx));
-				if (badgeRect.getAttribute("width") !== String(bw))
-					badgeRect.setAttribute("width", String(bw));
-				if (badgeText === null) {
-					var ns3 = "http://www.w3.org/2000/svg";
-					badgeText = document.createElementNS(ns3, "text");
-					badgeText.setAttribute("class", "dsh-bloub-mood-badge");
-					badgeText.setAttribute("y", "16.2");
-					badgeText.setAttribute("fill", "var(--dsw-alias-label-primary-inverted)");
-					badgeText.setAttribute("font-size", "9");
-					badgeText.setAttribute("font-weight", "600");
-					badgeText.setAttribute("letter-spacing", "0.5");
-					badgeText.setAttribute("text-anchor", "middle");
-					badgeText.textContent = BADGE_TEXT;
-					svg.appendChild(badgeText);
-				}
-				if (badgeText.textContent !== BADGE_TEXT) badgeText.textContent = BADGE_TEXT;
-				var cx = bx + bw / 2; // 底板水平中心
-				if (badgeText.getAttribute("x") !== String(cx))
-					badgeText.setAttribute("x", String(cx));
-			}
-		}
-
-		/** 计算替换尺寸：优先布局尺寸，回退 width/height 属性，最后 24px */
-		function measureSize(svg) {
+			if (badgeRect === null) return;
+			var wordW = 7 * 15 * 0.58;
 			try {
-				var rect = svg.getBoundingClientRect();
-				if (rect && rect.height >= 8 && rect.height <= 200) {
-					return { w: rect.width || rect.height, h: rect.height };
+				if (text.getBBox && typeof text.getBBox === "function") {
+					var bb = text.getBBox();
+					if (bb && bb.width > 0) wordW = bb.width;
 				}
 			} catch (e) {}
-			var w = parseFloat(svg.getAttribute("width"));
-			var h = parseFloat(svg.getAttribute("height"));
-			if (w > 0 && h > 0) return { w: w, h: h };
-			return { w: 24, h: 24 };
+			var unitsPerChar = config.badgeText.charCodeAt(0) > 255 ? 9 : 5.2;
+			var pad = 4.5;
+			var bw = config.badgeText.length * unitsPerChar + pad * 2;
+			var bx = 28 + wordW + BADGE_GAP;
+			if (badgeRect.style.display === "none")
+				badgeRect.style.removeProperty("display");
+			if (badgeRect.getAttribute("x") !== String(bx))
+				badgeRect.setAttribute("x", String(bx));
+			if (badgeRect.getAttribute("width") !== String(bw))
+				badgeRect.setAttribute("width", String(bw));
+			if (badgeText === null) {
+				var ns3 = "http://www.w3.org/2000/svg";
+				badgeText = document.createElementNS(ns3, "text");
+				badgeText.setAttribute("class", "dsh-bloub-mood-badge");
+				badgeText.setAttribute("y", "16.2");
+				badgeText.setAttribute("fill", "var(--dsw-alias-label-primary-inverted)");
+				badgeText.setAttribute("font-size", "9");
+				badgeText.setAttribute("font-weight", "600");
+				badgeText.setAttribute("letter-spacing", "0.5");
+				badgeText.setAttribute("text-anchor", "middle");
+				svg.appendChild(badgeText);
+			}
+			if (badgeText.textContent !== config.badgeText)
+				badgeText.textContent = config.badgeText;
+			var cx = bx + bw / 2;
+			if (badgeText.getAttribute("x") !== String(cx))
+				badgeText.setAttribute("x", String(cx));
 		}
 
-		/**
-		 * 清扫孤儿：任何不紧邻（后一个兄弟不是）鲸鱼 svg 的替换 img 一律删除。
-		 * wordmark 里的替换是 SVG <image>（在 svg 内部），不算孤儿。
-		 * 相邻重复 img（[img1][img2][svg]）也在此自动去重。
-		 */
-		function sweepOrphans() {
-			var imgs = document.querySelectorAll("img.dsh-bloub-mood-logo");
-			for (var i = 0; i < imgs.length; i += 1) {
-				var img = imgs[i];
-				var next = img.nextElementSibling;
-				var attached =
-					next !== null && next.tagName === "svg" && isWhaleSvg(next);
-				if (!attached && img.parentNode !== null) {
-					img.parentNode.removeChild(img);
-				}
-			}
-			// wordmark 里的孤儿 <image>/<text>：所在 svg 已不是 wordmark 则删
-			var inners = document.querySelectorAll(
-				"svg image.dsh-bloub-mood-logo, svg text.dsh-bloub-mood-word, svg text.dsh-bloub-mood-badge",
-			);
-			for (var k = 0; k < inners.length; k += 1) {
-				var im = inners[k];
-				var root = im.closest("svg");
-				if (root === null || !isWordmarkSvg(root)) {
-					if (im.parentNode !== null) im.parentNode.removeChild(im);
-				}
-			}
-		}
-
-		/**
-		 * 替换一个鲸鱼 svg（自愈式，可重复调用，compare-before-set 防抖动）：
-		 * - img 紧贴 svg 之前；svg 的前兄弟若是我们的 img 则复用，否则新建
-		 * - 隐藏用内联 style（活过 React className 重写）
-		 * - src 跟随当前 mood
-		 */
-		function replaceWhale(svg, mood) {
-			var url = assetDataUrl(mood);
-			if (!url) return;
-			var parent = svg.parentNode;
-			if (parent === null) return;
-			var prev = svg.previousElementSibling;
-			var img =
-				prev !== null && prev.classList && prev.classList.contains("dsh-bloub-mood-logo")
-					? prev
-					: null;
-			if (img === null) {
-				var size = measureSize(svg); // 隐藏前测量
-				img = document.createElement("img");
-				img.className = "dsh-bloub-mood-logo";
-				img.alt = "";
-				img.setAttribute("aria-hidden", "true");
-				img.style.width = size.h * SIZE_BOOST + "px";
-				img.style.height = size.h * SIZE_BOOST + "px";
-				parent.insertBefore(img, svg);
-			}
-			if (svg.style.display !== "none")
-				svg.style.setProperty("display", "none", "important");
-			if (svg.getAttribute("data-bloub-hidden") !== "1")
-				svg.setAttribute("data-bloub-hidden", "1");
-			if (img.getAttribute("src") !== url) img.setAttribute("src", url);
-		}
-
-		/** 全量猎捕：先清扫孤儿，再替换 FishLogo 与 BrandWordmark（自愈式） */
 		function huntAll(mood) {
 			if (typeof document === "undefined") return;
 			injectStyles();
@@ -360,7 +385,175 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 
-		//#region 插件组件
+		//#region 配置变更应用
+		function applyConfigChange() {
+			invalidateAssets();
+			setFavicon(currentMood);
+			huntAll(currentMood);
+		}
+		//#endregion
+
+		//#region 设置页 UI（仿 dream-skin：settings.section + item 双层插槽）
+		var SETTINGS_ID = "bloub-mood";
+		var ui = {
+			section: { display: "flex", flexDirection: "column", gap: "20px" },
+			group: { display: "flex", flexDirection: "column", gap: "10px" },
+			title: { fontSize: "13px", fontWeight: 600, opacity: 0.85 },
+			hint: { fontSize: "12px", opacity: 0.55, lineHeight: 1.6 },
+			row: { display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" },
+			swatches: { display: "flex", flexWrap: "wrap", gap: "8px" },
+			swatch: {
+				width: "26px",
+				height: "26px",
+				borderRadius: "8px",
+				cursor: "pointer",
+				border: "none",
+				padding: 0,
+			},
+			shapeBtn: {
+				height: "30px",
+				padding: "0 12px",
+				borderRadius: "8px",
+				cursor: "pointer",
+				fontSize: "13px",
+				border: "1px solid var(--dsw-alias-border-l1, rgba(0,0,0,0.12))",
+				background: "transparent",
+				color: "inherit",
+			},
+			input: {
+				height: "30px",
+				padding: "0 10px",
+				borderRadius: "8px",
+				fontSize: "13px",
+				width: "200px",
+				border: "1px solid var(--dsw-alias-border-l1, rgba(0,0,0,0.12))",
+				background: "transparent",
+				color: "inherit",
+			},
+		};
+		var ACCENT = "var(--dsw-alias-state-info-primary, #3b93f0)";
+
+		function BloubMoodSection({ renderSlot }) {
+			return jsxRuntime.jsx("div", {
+				style: ui.section,
+				children: renderSlot("settings.bloubMood.item", {}),
+			});
+		}
+
+		function BloubMoodRow() {
+			var shapeState = react.useState(config.shape);
+			var shape = shapeState[0];
+			var setShape = shapeState[1];
+			var colorState = react.useState(config.color);
+			var color = colorState[0];
+			var setColor = colorState[1];
+			var wordState = react.useState(config.wordText);
+			var wordText = wordState[0];
+			var setWordText = wordState[1];
+			var badgeState = react.useState(config.badgeText);
+			var badgeText = badgeState[0];
+			var setBadgeText = badgeState[1];
+
+			function commit(patch) {
+				Object.assign(config, patch);
+				saveConfig();
+				applyConfigChange();
+			}
+
+			return jsxRuntime.jsxs("div", {
+				style: ui.group,
+				children: [
+					jsxRuntime.jsx("div", { style: ui.title, children: "颜色" }),
+					jsxRuntime.jsx("div", {
+						style: ui.swatches,
+						children: COLORS.map(function (c) {
+							return jsxRuntime.jsx(
+								"button",
+								{
+									type: "button",
+									title: c.zh,
+									"aria-label": c.zh,
+									"aria-pressed": color === c.id,
+									onClick: function () {
+										setColor(c.id);
+										commit({ color: c.id });
+									},
+									style: {
+										...ui.swatch,
+										background: c.hex,
+										outline: color === c.id ? "2px solid " + ACCENT : "none",
+										outlineOffset: "2px",
+									},
+								},
+								c.id,
+							);
+						}),
+					}),
+					jsxRuntime.jsx("div", { style: ui.title, children: "形状" }),
+					jsxRuntime.jsx("div", {
+						style: ui.swatches,
+						children: SHAPES.map(function (s) {
+							return jsxRuntime.jsx(
+								"button",
+								{
+									type: "button",
+									"aria-pressed": shape === s.id,
+									onClick: function () {
+										setShape(s.id);
+										commit({ shape: s.id });
+									},
+									style: {
+										...ui.shapeBtn,
+										...(shape === s.id
+											? { borderColor: ACCENT, fontWeight: 600 }
+											: {}),
+									},
+								},
+								s.zh,
+							);
+						}),
+					}),
+					jsxRuntime.jsx("div", { style: ui.title, children: "文字" }),
+					jsxRuntime.jsxs("div", {
+						style: ui.row,
+						children: [
+							jsxRuntime.jsx("input", {
+								style: ui.input,
+								value: wordText,
+								placeholder: "主字标（默认 Yuuhann）",
+								maxLength: 20,
+								onChange: function (e) {
+									setWordText(e.target.value);
+								},
+								onBlur: function () {
+									commit({ wordText: wordText || DEFAULT_CONFIG.wordText });
+								},
+							}),
+							jsxRuntime.jsx("input", {
+								style: ui.input,
+								value: badgeText,
+								placeholder: "徽章（留空隐藏）",
+								maxLength: 12,
+								onChange: function (e) {
+									setBadgeText(e.target.value);
+								},
+								onBlur: function () {
+									commit({ badgeText: badgeText });
+								},
+							}),
+						],
+					}),
+					jsxRuntime.jsx("div", {
+						style: ui.hint,
+						children:
+							"表情按会话状态自动切换：专注（执行中）· 好奇（等你输入）· 得意（完成待读）· 平静（空闲）· 困倦（挂机 10 分钟）。素材来自 bloub（MIT）。",
+					}),
+				],
+			});
+		}
+		//#endregion
+
+		//#region 插件主体
 		function BloubMood(props) {
 			var state = props.useSessions(identity);
 			var mood = deriveMood(state);
@@ -405,8 +598,27 @@ window.__ModuleLoader__.load({
 				),
 			);
 
+			// 设置页分区：左导航 "心情图标 / Mood"，右侧配置行
+			ctx.slots.inject("settings.section", () =>
+				ctx.slots.register(
+					{
+						name: "settings.section",
+						id: SETTINGS_ID,
+						order: 30,
+						label: "心情图标 / Mood",
+						children: { "settings.bloubMood.item": { kind: "list", scope: "root" } },
+					},
+					BloubMoodSection,
+				),
+			);
+			ctx.slots.inject("settings.bloubMood.item", () =>
+				ctx.slots.register(
+					{ name: "settings.bloubMood.item", id: SETTINGS_ID, order: 10 },
+					BloubMoodRow,
+				),
+			);
+
 			if (typeof document !== "undefined") {
-				// 微任务合并：observer 高频触发（含我们自己的 DOM 写入）只跑一次全量猎捕
 				var huntQueued = false;
 				function scheduleHunt() {
 					if (huntQueued) return;
@@ -417,8 +629,6 @@ window.__ModuleLoader__.load({
 					});
 				}
 
-				// childList：挂载/卸载；attributes(class,style)：React 重写 className、
-				// 我们自己的内联隐藏写入。compare-before-set 保证第二次扫描空转，循环终止。
 				var mo = new MutationObserver(scheduleHunt);
 				mo.observe(document.documentElement, {
 					childList: true,
@@ -426,13 +636,13 @@ window.__ModuleLoader__.load({
 					attributes: true,
 					attributeFilter: ["class", "style"],
 				});
-				scheduleHunt(); // 首次
+				scheduleHunt();
 			}
 		}
 		//#endregion
 
 		exports.apply = apply;
-		// 使用 ctx.slots 服务，必须在 inject 里声明（缺了会 cannot get property "slots" without inject）
+		// 使用 ctx.slots 服务，必须在 inject 里声明
 		exports.inject = ["slots"];
 		return module.exports;
 	},

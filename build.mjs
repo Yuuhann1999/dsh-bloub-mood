@@ -1,6 +1,7 @@
-// build.mjs — 把 assets/ 下的 SVG 动图内嵌进 lib/client.js（单文件自包含插件）
+// build.mjs — 把 assets/ 下的 40 个动画 SVG（8形状×5表情，全部 encre 墨色）
+// 内嵌进 lib/client.js（单文件自包含插件）。颜色在运行时字符串替换实现换色。
 // 用法: node build.mjs
-// 模板: client-template.js（占位符 /*__ASSETS__*/ 被替换为素材对象字面量）
+// 素材文件名: <shape>-<mood>.svg（由 gen-all.mjs 从 bloub 网站程序化导出）
 // 注意：仓库中同时提交 lib/client.js（生成物），GitHub 安装方无需自行构建。
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -14,43 +15,43 @@ const outPath = join(root, 'lib', 'client.js');
 
 const template = readFileSync(templatePath, 'utf-8');
 
-/** 状态键 → 素材文件名（与 README 的下载清单一致） */
-const ASSET_MAP = {
-  idle: 'idle.svg',            // 平静 neutre
-  running: 'thinking.svg',     // 专注 attentif
-  interaction: 'curious.svg',  // 好奇 curieux
-  completed: 'proud.svg',      // 得意 fier
-  sleepy: 'sleepy.svg',        // 困倦 somnolent
+/** 形状 id（bloub 官方） */
+const SHAPES = ['cercle', 'galet', 'squircle', 'capsule', 'triangle', 'hexagone', 'nuage', 'goutte'];
+
+/** mood → 素材文件名后缀（表情映射固定，不开放配置） */
+const MOODS = {
+  idle: 'neutre',
+  running: 'attentif',
+  interaction: 'curieux',
+  completed: 'fier',
+  sleepy: 'somnolent',
 };
 
-if (!existsSync(assetsDir)) {
-  console.error('✗ 缺少 assets/ 目录');
-  process.exit(1);
+const shapeEntries = [];
+let missing = 0;
+for (const shape of SHAPES) {
+  const moodEntries = [];
+  for (const mood of Object.keys(MOODS)) {
+    const p = join(assetsDir, `${shape}-${mood}.svg`);
+    if (!existsSync(p)) { missing++; moodEntries.push('null'); continue; }
+    const text = readFileSync(p, 'utf-8').trim();
+    if (!(text.startsWith('<svg') || text.startsWith('<?xml'))) {
+      console.warn(`⚠ ${shape}-${mood}.svg 不像 SVG，已置空`);
+      missing++;
+      moodEntries.push('null');
+      continue;
+    }
+    moodEntries.push(JSON.stringify(text));
+  }
+  shapeEntries.push(`\t\t${JSON.stringify(shape)}: {\n\t\t\t${Object.keys(MOODS).map((m, i) => `${JSON.stringify(m)}: ${moodEntries[i]}`).join(',\n\t\t\t')}\n\t\t}`);
 }
 
-const entries = [];
-let ok = 0;
-for (const [key, file] of Object.entries(ASSET_MAP)) {
-  const p = join(assetsDir, file);
-  if (!existsSync(p)) {
-    entries.push(`\t\t${key}: null`);
-    console.warn(`⚠ 缺少 assets/${file}（状态 "${key}" 将回退 idle）`);
-    continue;
-  }
-  const text = readFileSync(p, 'utf-8').trim();
-  if (!(text.startsWith('<svg') || text.startsWith('<?xml'))) {
-    console.warn(`⚠ ${file} 不像 SVG（开头: ${text.slice(0, 30)}），已跳过`);
-    entries.push(`\t\t${key}: null`);
-    continue;
-  }
-  entries.push(`\t\t${key}: ${JSON.stringify(text)}`);
-  ok += 1;
-}
+if (missing > 0) console.warn(`缺少 ${missing} 个素材（空值组合运行时回退 cercle）`);
 
-const assetsLiteral = `{\n${entries.join(',\n')}\n\t}`;
+const assetsLiteral = `{\n${shapeEntries.join(',\n')}\n\t}`;
 const out = template.replace('/*__ASSETS__*/ {}', `/*__ASSETS__*/ ${assetsLiteral}`);
 writeFileSync(outPath, out);
 
-const totalKB = (entries.reduce((s, e) => s + e.length, 0) / 1024).toFixed(1);
-console.log(`✓ lib/client.js 已生成（内嵌 ${ok}/${Object.keys(ASSET_MAP).length} 个素材，素材共 ${totalKB} KB）`);
-if (ok < Object.keys(ASSET_MAP).length) process.exit(2);
+const totalKB = (shapeEntries.join('').length / 1024).toFixed(0);
+console.log(`✓ lib/client.js 已生成（8 形状 × 5 表情素材内嵌，共 ${totalKB} KB）`);
+if (missing >= 40) process.exit(2);
