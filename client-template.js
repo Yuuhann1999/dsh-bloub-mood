@@ -126,7 +126,7 @@ window.__ModuleLoader__.load({
 				var pct = i === n - 1 ? 100 : +((i * 100) / (n - 1)).toFixed(2);
 				kf.push(pct + "%{d:path(\"" + script.frames[i] + "\")}");
 			}
-			var anim = '<style>.bloub-body{animation:bodyMorph ' + script.dur + 's linear infinite}@keyframes bodyMorph{' + kf.join("") + '}</style>';
+			var anim = '<style>.bloub-body{animation:bodyMorph ' + script.dur + 's ease-in-out infinite}@keyframes bodyMorph{' + kf.join("") + '}</style>';
 			out = out.replace("</svg>", anim + "</svg>");
 			return out;
 		}
@@ -196,18 +196,29 @@ window.__ModuleLoader__.load({
 			styleEl = document.createElement("style");
 			styleEl.id = "dsh-bloub-mood-styles";
 			styleEl.textContent =
-				"img.dsh-bloub-mood-logo { object-fit: contain; display: inline-block; }\n" +
+				"img.dsh-bloub-mood-logo { object-fit: contain; display: inline-block; pointer-events: auto; }\n" +
 				"img.dsh-bloub-mood-logo, svg image.dsh-bloub-mood-logo { cursor: pointer; }\n" +
-				".dsh-bloub-mood-logo:active { transform: scale(0.9); }";
+				"svg image.dsh-bloub-mood-logo { pointer-events: all; }\n" +
+				".dsh-bloub-mood-logo:active { opacity: 0.75; }";
 			document.head.appendChild(styleEl);
 			// 点击随机表情（事件委托：img 或 SVG image 都命中）
 			document.addEventListener("click", function (ev) {
 				var t = ev.target;
-				if (!t || !t.classList || !t.classList.contains("dsh-bloub-mood-logo")) return;
+				var el = null;
+				if (t && t.closest) el = t.closest(".dsh-bloub-mood-logo");
+				if (el === null && t && t.classList && t.classList.contains("dsh-bloub-mood-logo")) el = t;
+				// 点击目标是我们 img 的祖先容器（如 brand 按钮）：向下找我们注入的 img/image
+				if (el === null && t && t.querySelector) {
+					var inner = t.querySelector("img.dsh-bloub-mood-logo, svg image.dsh-bloub-mood-logo");
+					if (inner !== null) el = inner;
+				}
+				if (el === null) return;
+				ev.stopPropagation();
+				ev.preventDefault();
 				var pool = ALL_EXPRESSIONS.filter(function (e) { return e !== manualExpr; });
 				manualExpr = pool[Math.floor(Math.random() * pool.length)];
 				applyMoodEverywhere(currentMood);
-			});
+			}, true);
 		}
 
 		function isWhaleSvg(svg) {
