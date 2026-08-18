@@ -63,6 +63,7 @@ window.__ModuleLoader__.load({
 		/** 配置（localStorage 持久化） */
 		var LS_KEY = "dsh-bloub-mood:config";
 		var DEFAULT_CONFIG = {
+			enabled: true,     // 总开关：false = 完全恢复官方原样
 			shape: "cercle",
 			color: "encre",
 			wordText: "Yuuhann",
@@ -374,8 +375,74 @@ window.__ModuleLoader__.load({
 			}
 		}
 
+		/**
+		 * 还原一切为官方原样：移除注入的 img/text，显示原生鲸鱼/字母/徽章，
+		 * 还原首页文字与 favicon。enabled=false 时由 huntAll 调用（含 observer 自愈）。
+		 */
+		function teardownAll() {
+			if (typeof document === "undefined") return;
+			// 移除注入的 <img>（FishLogo 位）
+			var imgs = document.querySelectorAll("img.dsh-bloub-mood-logo");
+			for (var i = 0; i < imgs.length; i += 1) {
+				if (imgs[i].parentNode !== null) imgs[i].parentNode.removeChild(imgs[i]);
+			}
+			// wordmark 内部：移除注入的 image/text，还原字母/鲸鱼/徽章
+			var marks = document.querySelectorAll("svg");
+			for (var j = 0; j < marks.length; j += 1) {
+				var svg = marks[j];
+				if (!isWordmarkSvg(svg)) continue;
+				var inners = svg.querySelectorAll("image.dsh-bloub-mood-logo, text.dsh-bloub-mood-word, text.dsh-bloub-mood-badge");
+				for (var k = 0; k < inners.length; k += 1) {
+					if (inners[k].parentNode !== null) inners[k].parentNode.removeChild(inners[k]);
+				}
+				var hidden = svg.querySelectorAll("[style*='display: none'], [style*='display:none']");
+				for (var h = 0; h < hidden.length; h += 1) hidden[h].style.removeProperty("display");
+				var rect = svg.querySelector("rect");
+				if (rect !== null) {
+					rect.removeAttribute("data-bloub-hidden");
+					// 还原徽章底板原位置（官方值 x=129.348 w=52）
+					if (rect.getAttribute("x") !== "129.348") rect.setAttribute("x", "129.348");
+					if (rect.getAttribute("width") !== "52") rect.setAttribute("width", "52");
+				}
+			}
+			// FishLogo svg 显示还原（按签名找，不依赖 data 标记）
+			var allSvgs = document.querySelectorAll("svg");
+			for (var w = 0; w < allSvgs.length; w += 1) {
+				var s2 = allSvgs[w];
+				if (isWhaleSvg(s2) && s2.style.display === "none") s2.style.removeProperty("display");
+			}
+			// 首页文字还原：仅还原我们改过的（无法精确知道原文，交给 React 重渲染；徽章显示还原）
+			var badges = document.querySelectorAll(".pXSMma_previewBadge");
+			for (var b = 0; b < badges.length; b += 1) {
+				if (badges[b].style.display === "none") badges[b].style.removeProperty("display");
+			}
+			// favicon 还原
+			restoreFaviconOfficial();
+			// 注入的样式表移除
+			if (styleEl !== null && styleEl.parentNode !== null) {
+				styleEl.parentNode.removeChild(styleEl);
+				styleEl = null;
+			}
+		}
+
+		/** favicon 还原为官方 /favicon.svg */
+		function restoreFaviconOfficial() {
+			if (faviconLink === null) return;
+			if (faviconOriginalHref !== null) {
+				faviconLink.setAttribute("href", faviconOriginalHref);
+			} else if (faviconLink.parentNode !== null) {
+				faviconLink.parentNode.removeChild(faviconLink);
+			}
+			faviconLink = null;
+			faviconOriginalHref = null;
+		}
+
 		function huntAll(mood) {
 			if (typeof document === "undefined") return;
+			if (!config.enabled) {
+				teardownAll();
+				return;
+			}
 			injectStyles();
 			sweepOrphans();
 			replaceHeroText();
@@ -464,6 +531,31 @@ window.__ModuleLoader__.load({
 			},
 			cardImg: { width: "40px", height: "40px", objectFit: "contain" },
 			cardLabel: { fontSize: "12px", lineHeight: 1, opacity: 0.8 },
+			resetBtn: {
+				height: "30px",
+				padding: "0 14px",
+				borderRadius: "8px",
+				fontSize: "13px",
+				cursor: "pointer",
+				border: "1px solid var(--dsw-alias-state-danger-primary, #e8483f)",
+				background: "transparent",
+				color: "var(--dsw-alias-state-danger-primary, #e8483f)",
+			},
+			toggleRow: {
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "space-between",
+				gap: "10px",
+				paddingBottom: "6px",
+				borderBottom: "1px solid " + BORDER,
+			},
+			toggleBtn: {
+				height: "28px",
+				padding: "0 12px",
+				borderRadius: "8px",
+				fontSize: "13px",
+				cursor: "pointer",
+			},
 			input: {
 				height: "30px",
 				padding: "0 10px",
@@ -517,6 +609,9 @@ window.__ModuleLoader__.load({
 			var heroBadgeState = react.useState(config.heroBadge);
 			var heroBadge = heroBadgeState[0];
 			var setHeroBadge = heroBadgeState[1];
+			var enabledState = react.useState(config.enabled);
+			var enabled = enabledState[0];
+			var setEnabled = enabledState[1];
 
 			function commit(patch) {
 				Object.assign(config, patch);
@@ -538,6 +633,47 @@ window.__ModuleLoader__.load({
 			return jsxRuntime.jsxs("div", {
 				style: ui.group,
 				children: [
+					// 顶部：总开关 + 恢复官方原样
+					jsxRuntime.jsxs("div", {
+						style: ui.toggleRow,
+						children: [
+							jsxRuntime.jsx("button", {
+								type: "button",
+								style: {
+									...ui.toggleBtn,
+									border: "1px solid " + (enabled ? BORDER : ACCENT),
+									color: enabled ? "inherit" : ACCENT,
+									fontWeight: enabled ? 400 : 600,
+								},
+								"aria-pressed": !enabled,
+								onClick: function () {
+									var next = !enabled;
+									setEnabled(next);
+									commit({ enabled: next });
+								},
+								children: enabled ? "暂停（恢复官方原样）" : "启用心情图标",
+							}),
+							jsxRuntime.jsx("button", {
+								type: "button",
+								style: ui.resetBtn,
+								onClick: function () {
+									var fresh = { ...DEFAULT_CONFIG };
+									Object.assign(config, fresh);
+									saveConfig();
+									invalidateAssets();
+									setShape(fresh.shape);
+									setColor(fresh.color);
+									setWordText(fresh.wordText);
+									setBadgeText(fresh.badgeText);
+									setHeroHeadline(fresh.heroHeadline);
+									setHeroBadge(fresh.heroBadge);
+									setEnabled(fresh.enabled);
+									applyConfigChange();
+								},
+								children: "重置全部设置",
+							}),
+						],
+					}),
 					// 预览：当前配置的动图大图（表情=专注）+ 全表情小排
 					jsxRuntime.jsx("div", {
 						style: ui.previewWrap,
