@@ -57,6 +57,34 @@ window.__ModuleLoader__.load({
 		var SOURCE_BODY_COLOR = "#0a0a0c";
 
 		var SLEEPY_AFTER_MS = 10 * 60 * 1000;
+		/** 16 表情（中文标签 + EMBEDDED 键） */
+		var EXPRESSIONS = [
+			{ id: "neutre", zh: "平静" },
+			{ id: "attentif", zh: "专注" },
+			{ id: "surpris", zh: "惊讶" },
+			{ id: "excite", zh: "兴奋" },
+			{ id: "heureux", zh: "开心" },
+			{ id: "hilare", zh: "大笑" },
+			{ id: "colere", zh: "生气" },
+			{ id: "triste", zh: "难过" },
+			{ id: "effraye", zh: "害怕" },
+			{ id: "mefiant", zh: "怀疑" },
+			{ id: "confus", zh: "困惑" },
+			{ id: "curieux", zh: "好奇" },
+			{ id: "fier", zh: "得意" },
+			{ id: "timide", zh: "羞怯" },
+			{ id: "blase", zh: "无趣" },
+			{ id: "somnolent", zh: "困倦" },
+		];
+		/** mood → 表情（状态机映射，固定） */
+		var MOOD_EXPR = {
+			idle: "neutre",
+			running: "attentif",
+			interaction: "curieux",
+			completed: "fier",
+			sleepy: "somnolent",
+		};
+
 		var WHALE_PATH_PREFIX = "M22.9168";
 		var WORDMARK_WHALE_PREFIX = "M23.0584";
 		var SIZE_BOOST = 1.25;
@@ -66,6 +94,7 @@ window.__ModuleLoader__.load({
 		var LS_KEY = "dsh-bloub-mood:config";
 		var DEFAULT_CONFIG = {
 			enabled: true,     // 总开关：false = 完全恢复官方原样
+			defaultExpr: "neutre", // 默认表情（16 选 1，空闲时的初始表情）
 			shape: "cercle",
 			color: "encre",
 			wordText: "Yuuhann",
@@ -87,6 +116,8 @@ window.__ModuleLoader__.load({
 			} catch (e) {}
 			if (!SHAPES.some(function (s) { return s.id === c.shape; })) c.shape = DEFAULT_CONFIG.shape;
 			if (!COLORS.some(function (s) { return s.id === c.color; })) c.color = DEFAULT_CONFIG.color;
+			var exprIds = ["neutre","attentif","surpris","excite","heureux","hilare","colere","triste","effraye","mefiant","confus","curieux","fier","timide","blase","somnolent"];
+			if (exprIds.indexOf(c.defaultExpr) < 0) c.defaultExpr = DEFAULT_CONFIG.defaultExpr;
 			return c;
 		}
 		var config = loadConfig();
@@ -101,8 +132,6 @@ window.__ModuleLoader__.load({
 
 		/** 手动表情（点击图标随机切换；null=自动模式）。状态变化时自动退出。 */
 		var manualExpr = null;
-		/** 16 表情池（点击随机；内嵌表只有5个键，其余回 idle 壳但保留表情差异的眼神） */
-		var ALL_EXPRESSIONS = ["neutre", "attentif", "surpris", "excite", "heureux", "hilare", "colere", "triste", "effraye", "mefiant", "confus", "curieux", "fier", "timide", "blase", "somnolent"];
 		//#endregion
 
 		//#region 素材体系（双轨：单表情 SVG 壳 + 剧本 bodyMorph 帧动画）
@@ -136,21 +165,20 @@ window.__ModuleLoader__.load({
 		 * 自动状态走剧本轨道（有 SCRIPTS 数据时 d:path() 连续形变，无则回退单表情）。
 		 */
 		function assetDataUrl(mood, manualExpr) {
-			var key = config.shape + "|" + config.color + "|" + mood + (manualExpr ? "|m" + manualExpr : "");
+			var expr = manualExpr || MOOD_EXPR[mood] || "neutre";
+			// idle 状态尊重 defaultExpr（用户设置的默认表情）
+			if (!manualExpr && mood === "idle" && config.defaultExpr) expr = config.defaultExpr;
+			var key = config.shape + "|" + config.color + "|" + mood + "|" + expr;
 			if (dataUrlCache[key] !== undefined) return dataUrlCache[key];
 			var table = EMBEDDED[config.shape] || EMBEDDED.cercle;
-			var svg;
-			if (manualExpr) {
-				svg = table[manualExpr] || table.idle;
-			} else {
-				svg = table[mood] || table.idle;
-				if (SCRIPTS && SCRIPTS[config.shape] && SCRIPTS[config.shape][mood]) {
-					var scripted = buildScriptSvg(config.shape, mood, svg);
-					if (scripted) svg = scripted;
-				}
-			}
-			if (!svg && EMBEDDED.cercle) svg = EMBEDDED.cercle[mood] || EMBEDDED.cercle.idle;
+			var svg = table[expr] || table.neutre;
+			if (!svg && EMBEDDED.cercle) svg = EMBEDDED.cercle[expr] || EMBEDDED.cercle.neutre;
 			if (!svg) return (dataUrlCache[key] = null);
+			// 剧本升级（仅自动状态，手动表情用原生 180 帧眨眼）
+			if (!manualExpr && SCRIPTS && SCRIPTS[config.shape] && SCRIPTS[config.shape][mood]) {
+				var scripted = buildScriptSvg(config.shape, mood, svg);
+				if (scripted) svg = scripted;
+			}
 			if (config.color !== "encre") {
 				var hex = (COLORS.find(function (c) { return c.id === config.color; }) || {}).hex || SOURCE_BODY_COLOR;
 				svg = svg.split(SOURCE_BODY_COLOR).join(hex);
@@ -215,7 +243,7 @@ window.__ModuleLoader__.load({
 				if (el === null) return;
 				ev.stopPropagation();
 				ev.preventDefault();
-				var pool = ALL_EXPRESSIONS.filter(function (e) { return e !== manualExpr; });
+				var pool = EXPRESSIONS.map(function (x) { return x.id; }).filter(function (e) { return e !== manualExpr; });
 				manualExpr = pool[Math.floor(Math.random() * pool.length)];
 				applyMoodEverywhere(currentMood);
 			}, true);
@@ -693,11 +721,12 @@ window.__ModuleLoader__.load({
 
 		/** 任意形状+颜色的缩略图 data URL（设置卡片用；不复用 assetDataUrl 的 config 依赖） */
 		var thumbCache = {};
-		function thumbUrl(shape, colorId, mood) {
-			var key = shape + "|" + colorId + "|" + (mood || "idle");
+		function thumbUrl(shape, colorId, exprOrMood) {
+			var key = shape + "|" + colorId + "|" + (exprOrMood || "neutre");
 			if (thumbCache[key] !== undefined) return thumbCache[key];
 			var table = EMBEDDED[shape] || EMBEDDED.cercle;
-			var svg = table[mood || "idle"] || table.idle;
+			// 表情 id 直接命中；mood 名映射到表情
+			var svg = table[exprOrMood] || table[MOOD_EXPR[exprOrMood]] || table.neutre;
 			if (!svg) return (thumbCache[key] = null);
 			if (colorId && colorId !== "encre") {
 				var hex = (COLORS.find(function (c) { return c.id === colorId; }) || {}).hex || SOURCE_BODY_COLOR;
@@ -732,6 +761,9 @@ window.__ModuleLoader__.load({
 			var heroBadgeState = react.useState(config.heroBadge);
 			var heroBadge = heroBadgeState[0];
 			var setHeroBadge = heroBadgeState[1];
+			var defExprState = react.useState(config.defaultExpr || "neutre");
+			var defaultExpr = defExprState[0];
+			var setDefaultExpr = defExprState[1];
 			var enabledState = react.useState(config.enabled);
 			var enabled = enabledState[0];
 			var setEnabled = enabledState[1];
@@ -825,6 +857,42 @@ window.__ModuleLoader__.load({
 							);
 						}),
 					}),
+
+					// 表情：16 网格（默认初始表情；点击图标随机切换仍全量可用）
+					jsxRuntime.jsx("div", { style: ui.title, children: "表情 · " + ((EXPRESSIONS.find(function (x) { return x.id === defaultExpr; }) || {}).zh || defaultExpr) }),
+					jsxRuntime.jsx("div", {
+						style: { ...ui.grid, gridTemplateColumns: "repeat(8, minmax(0, 1fr))" },
+						children: EXPRESSIONS.map(function (x) {
+							var selected = defaultExpr === x.id;
+							return jsxRuntime.jsxs(
+								"button",
+								{
+									type: "button",
+									"aria-pressed": selected,
+									onClick: function () {
+										setDefaultExpr(x.id);
+										commit({ defaultExpr: x.id });
+									},
+									style: {
+										...ui.card,
+										padding: "8px 2px 6px",
+										gap: "4px",
+										borderColor: selected ? ACCENT : "transparent",
+										background: selected ? "var(--dsw-alias-bg-layer-2, rgba(0,0,0,0.04))" : "transparent",
+									},
+									children: [
+										jsxRuntime.jsx("img", {
+											style: { width: "30px", height: "30px", objectFit: "contain" },
+											src: thumbUrl(shape, color, x.id),
+											alt: x.zh,
+										}),
+										jsxRuntime.jsx("span", { style: { ...ui.cardLabel, fontSize: "11px" }, children: x.zh }),
+									],
+								},
+								x.id,
+							);;
+							}),
+						}),
 
 					// 形状：4列网格，每卡片 = 真实形状缩略图 + 标签
 					jsxRuntime.jsx("div", { style: ui.title, children: "形状 · " + shapeZh }),
