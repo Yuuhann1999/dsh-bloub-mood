@@ -1,12 +1,12 @@
 {
   "name": "dsh-bloub-mood",
-  "description": "Animated mood icon: swaps favicon and sidebar logo between bloub expression animations by session state (running / awaiting input / completed / idle / sleepy). · 动态心情图标：按会话状态切换 favicon 与侧栏 logo 的 bloub 表情动画。",
-  "version": "0.1.0",
+  "description": "Animated mood icon for DeepSeek Harness: favicon, sidebar wordmark and hero headline swap between bloub expression animations by session state, with 8 shapes, 12 colors and custom texts configurable in Settings.",
+  "version": "1.0.0",
   "type": "module",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zeng/dsh-bloub-mood.git"
+    "url": "git+https://github.com/Yuuhann1999/dsh-bloub-mood.git"
   },
   "keywords": [
     "dsh",
@@ -44,5 +44,10 @@
         "@deepseek-ai/dsh-client-ui-slots"
       ]
     }
-  }
+  },
+  "author": "Yuuhann1999",
+  "bugs": {
+    "url": "https://github.com/Yuuhann1999/dsh-bloub-mood/issues"
+  },
+  "homepage": "https://github.com/Yuuhann1999/dsh-bloub-mood#readme"
 }
