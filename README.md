@@ -33,10 +33,16 @@
 ## 安装
 
 ```bash
-dsh plugin --profile web add github:Yuuhann1999/dsh-bloub-mood
+dsh plugin --profile web add dsh-bloub-mood
 ```
 
-然后重启 `dsh web`，刷新页面，在 **设置 → 心情图标** 里挑一个喜欢的造型。
+（npm 安装，秒级完成；也可用 GitHub 源：`dsh plugin --profile web add github:Yuuhann1999/dsh-bloub-mood`）
+
+然后重启 `dsh web`，刷新页面，在 **设置 → 心情图标** 里挑一个喜欢的造型。已装 [dsh-market](https://github.com/dsh-market/dsh-market) 插件市场的，收录合并后在市场里搜 "bloub" 也能一键安装（带截图展示）。
+
+## 版本
+
+当前 **1.0.0**（[npm](https://www.npmjs.com/package/dsh-bloub-mood)）。升级：`dsh plugin --profile web add dsh-bloub-mood@latest` 后重启。
 
 ## 可配置项
 
@@ -63,14 +69,14 @@ dsh plugin --profile web add github:Yuuhann1999/dsh-bloub-mood
 
 ## 换素材（开发者）
 
-素材由 `gen-assets.mjs` 从 bloub 网站程序化导出（jsdom 拦截导出 Blob）：
+素材由 `tools-gen-assets.mjs` 从 bloub 网站程序化导出（jsdom 拦截导出 Blob，仅存在于 GitHub 仓库，npm 包内不需要）：
 
 ```bash
 node tools-gen-assets.mjs   # 重新生成 assets/（8 形状 × 5 表情）
-node build.mjs        # 内嵌进 lib/client.js
+node build.mjs              # 内嵌进 lib/client.js
 ```
 
-改状态映射 / 空闲阈值 / 排版参数：编辑 `client-template.js` 后重新 build。
+改状态映射 / 空闲阈值 / 排版参数：编辑 `client-template.js` 后重新 build。发新版本：`npm version patch` → push → `npm publish`。
 
 ## 致谢
 
