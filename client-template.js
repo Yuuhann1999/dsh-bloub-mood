@@ -532,6 +532,17 @@ window.__ModuleLoader__.load({
 		}
 
 /** 设置页导航图标：把"心情图标 / Mood"行的齿轮换成黑球表情（DOM 后处理） */
+		function navIconUrl() {
+			var tbl = EMBEDDED[config.shape] || EMBEDDED.cercle;
+			var iconSvg = tbl[config.defaultExpr] || tbl.neutre || (EMBEDDED.cercle && EMBEDDED.cercle.neutre);
+			if (!iconSvg) return null;
+			if (config.color !== "encre") {
+				var hex2 = (COLORS.find(function (c) { return c.id === config.color; }) || {}).hex || SOURCE_BODY_COLOR;
+				iconSvg = iconSvg.split(SOURCE_BODY_COLOR).join(hex2);
+			}
+			return "data:image/svg+xml," + encodeURIComponent(iconSvg);
+		}
+
 		function replaceSettingsNavIcon() {
 			if (typeof document === "undefined") return;
 			var cells = document.querySelectorAll('button[aria-current], button[class*="navCell"]');
@@ -539,27 +550,24 @@ window.__ModuleLoader__.load({
 				var cell = cells[i];
 				var label = cell.textContent || "";
 				if (label.indexOf("心情图标") < 0 && label.indexOf("Mood") < 0) continue;
-				if (cell.getAttribute("data-bloub-nav") === "1") continue;
-				// 找到齿轮 svg（navIcon 尺寸 16）
+				var url = navIconUrl();
+				if (url === null) continue;
+				var existing = cell.querySelector("img.dsh-bloub-nav-icon");
+				if (existing !== null) {
+					// 已替换：src 跟随最新配置（表情/形状/颜色变化即时刷新）
+					if (existing.getAttribute("src") !== url) existing.setAttribute("src", url);
+					continue;
+				}
+				// 首次替换齿轮 svg
 				var gear = cell.querySelector("svg");
 				if (gear === null) continue;
-				// 导航图标用纯表情 SVG（不用 GIF：图标位不需要动画，且要支持换色）
-				var tbl = EMBEDDED[config.shape] || EMBEDDED.cercle;
-				var iconSvg = tbl[config.defaultExpr] || tbl.neutre || (EMBEDDED.cercle && EMBEDDED.cercle.neutre);
-				if (!iconSvg) return;
-				var iconUrl = iconSvg;
-				if (config.color !== "encre") {
-					var hex2 = (COLORS.find(function (c) { return c.id === config.color; }) || {}).hex || SOURCE_BODY_COLOR;
-					iconUrl = iconSvg.split(SOURCE_BODY_COLOR).join(hex2);
-				}
-				iconUrl = "data:image/svg+xml," + encodeURIComponent(iconUrl);
 				var icon = document.createElement("img");
-				icon.src = iconUrl;
+				icon.className = "dsh-bloub-nav-icon";
+				icon.src = url;
 				icon.alt = "";
 				icon.setAttribute("aria-hidden", "true");
 				icon.style.cssText = "width:16px;height:16px;object-fit:contain;display:block;";
 				gear.parentNode.replaceChild(icon, gear);
-				cell.setAttribute("data-bloub-nav", "1");
 			}
 		}
 
