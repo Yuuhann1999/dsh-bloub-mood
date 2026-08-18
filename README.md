@@ -33,7 +33,7 @@
 ## 安装
 
 ```bash
-dsh plugin --profile web add github:<你的用户名>/dsh-bloub-mood
+dsh plugin --profile web add github:Yuuhann1999/dsh-bloub-mood
 ```
 
 然后重启 `dsh web`，刷新页面，在 **设置 → 心情图标** 里挑一个喜欢的造型。
