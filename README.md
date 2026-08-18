@@ -66,7 +66,7 @@ dsh plugin --profile web add github:Yuuhann1999/dsh-bloub-mood
 素材由 `gen-assets.mjs` 从 bloub 网站程序化导出（jsdom 拦截导出 Blob）：
 
 ```bash
-node gen-assets.mjs   # 重新生成 assets/（8 形状 × 5 表情）
+node tools-gen-assets.mjs   # 重新生成 assets/（8 形状 × 5 表情）
 node build.mjs        # 内嵌进 lib/client.js
 ```
 
