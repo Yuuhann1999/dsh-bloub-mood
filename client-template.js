@@ -523,19 +523,19 @@ window.__ModuleLoader__.load({
 										alignItems: "center",
 										gap: "4px",
 									},
+									children: [
+										jsxRuntime.jsx("img", {
+											style: { width: "30px", height: "30px", objectFit: "contain" },
+											src: thumbUrl(shape, color, ml[0]),
+											alt: ml[1],
+										}),
+										jsxRuntime.jsx("span", {
+											style: { fontSize: "11px", opacity: 0.6 },
+											children: ml[1],
+										}),
+									],
 								},
 								ml[0],
-								[
-									jsxRuntime.jsx("img", {
-										style: { width: "30px", height: "30px", objectFit: "contain" },
-										src: thumbUrl(shape, color, ml[0]),
-										alt: ml[1],
-									}),
-									jsxRuntime.jsx("span", {
-										style: { fontSize: "11px", opacity: 0.6 },
-										children: ml[1],
-									}),
-								],
 							);
 						}),
 					}),
@@ -560,16 +560,16 @@ window.__ModuleLoader__.load({
 										borderColor: selected ? ACCENT : "transparent",
 										background: selected ? "var(--dsw-alias-bg-layer-2, rgba(0,0,0,0.04))" : "transparent",
 									},
+									children: [
+										jsxRuntime.jsx("img", {
+											style: ui.cardImg,
+											src: thumbUrl(s.id, color, "idle"),
+											alt: "",
+										}),
+										jsxRuntime.jsx("span", { style: ui.cardLabel, children: s.zh }),
+									],
 								},
 								s.id,
-								[
-									jsxRuntime.jsx("img", {
-										style: ui.cardImg,
-										src: thumbUrl(s.id, color, "idle"),
-										alt: "",
-									}),
-									jsxRuntime.jsx("span", { style: ui.cardLabel, children: s.zh }),
-								],
 							);
 						}),
 					}),
@@ -594,16 +594,16 @@ window.__ModuleLoader__.load({
 										borderColor: selected ? ACCENT : "transparent",
 										background: selected ? "var(--dsw-alias-bg-layer-2, rgba(0,0,0,0.04))" : "transparent",
 									},
+									children: [
+										jsxRuntime.jsx("img", {
+											style: ui.cardImg,
+											src: thumbUrl(shape, c.id, "idle"),
+											alt: "",
+										}),
+										jsxRuntime.jsx("span", { style: ui.cardLabel, children: c.zh }),
+									],
 								},
 								c.id,
-								[
-									jsxRuntime.jsx("img", {
-										style: ui.cardImg,
-										src: thumbUrl(shape, c.id, "idle"),
-										alt: "",
-									}),
-									jsxRuntime.jsx("span", { style: ui.cardLabel, children: c.zh }),
-								],
 							);
 						}),
 					}),
