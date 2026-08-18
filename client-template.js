@@ -24,8 +24,8 @@ window.__ModuleLoader__.load({
 
 		//#region 内嵌素材（build.mjs 生成）：EMBEDDED[shape][mood] = svg 文本（encre 墨色）
 		var EMBEDDED = /*__ASSETS__*/ {};
-		/** 剧本帧数据（build.mjs 注入）：SCRIPTS[shape][mood] = {dur, frames:[d...]} */
-		var SCRIPTS = /*__SCRIPTS__*/ {};
+		/** 引擎原生剧本 GIF（build.mjs 注入 base64）：SCRIPT_GIFS[shape][mood] = dataURL */
+		var SCRIPT_GIFS = /*__SCRIPT_GIFS__*/ {};
 		//#endregion
 
 		//#region 常量与配置
@@ -56,7 +56,7 @@ window.__ModuleLoader__.load({
 		/** 素材源色（encre）及其大写变体——换色时一并替换 */
 		var SOURCE_BODY_COLOR = "#0a0a0c";
 
-		var SLEEPY_AFTER_MS = 10 * 60 * 1000;
+		var SLEEPY_AFTER_MS = 2 * 60 * 1000;
 		/** 16 表情（中文标签 + EMBEDDED 键） */
 		var EXPRESSIONS = [
 			{ id: "neutre", zh: "平静" },
@@ -137,29 +137,6 @@ window.__ModuleLoader__.load({
 		//#region 素材体系（双轨：单表情 SVG 壳 + 剧本 bodyMorph 帧动画）
 		var dataUrlCache = {};
 
-		/** 剧本拼装：以单表情 SVG 为骨架，把 body path 换成 d:path() 连续形变 keyframes */
-		function buildScriptSvg(shape, mood, baseSvg) {
-			var script = (SCRIPTS[shape] && SCRIPTS[shape][mood]) || null;
-			if (!script || !script.frames || script.frames.length < 2) return null;
-			// 骨架里最长的 path = body
-			var re = /<path d="([^"]+)"/g;
-			var m; var bodyD = "";
-			while ((m = re.exec(baseSvg)) !== null) {
-				if (m[1].length > bodyD.length) bodyD = m[1];
-			}
-			if (!bodyD) return null;
-			var out = baseSvg.split('<path d="' + bodyD + '"').join('<path class="bloub-body" d="' + bodyD + '"');
-			var n = script.frames.length;
-			var kf = [];
-			for (var i = 0; i < n; i += 1) {
-				var pct = i === n - 1 ? 100 : +((i * 100) / (n - 1)).toFixed(2);
-				kf.push(pct + "%{d:path(\"" + script.frames[i] + "\")}");
-			}
-			var anim = '<style>.bloub-body{animation:bodyMorph ' + script.dur + 's ease-in-out infinite}@keyframes bodyMorph{' + kf.join("") + '}</style>';
-			out = out.replace("</svg>", anim + "</svg>");
-			return out;
-		}
-
 		/**
 		 * 素材 → data URL。手动表情（manualExpr 传入 16 表情 id）只用单表情轨道；
 		 * 自动状态走剧本轨道（有 SCRIPTS 数据时 d:path() 连续形变，无则回退单表情）。
@@ -174,10 +151,14 @@ window.__ModuleLoader__.load({
 			var svg = table[expr] || table.neutre;
 			if (!svg && EMBEDDED.cercle) svg = EMBEDDED.cercle[expr] || EMBEDDED.cercle.neutre;
 			if (!svg) return (dataUrlCache[key] = null);
-			// 剧本升级（仅自动状态，手动表情用原生 180 帧眨眼）
-			if (!manualExpr && SCRIPTS && SCRIPTS[config.shape] && SCRIPTS[config.shape][mood]) {
-				var scripted = buildScriptSvg(config.shape, mood, svg);
-				if (scripted) svg = scripted;
+			// 剧本轨道（仅自动状态）：引擎原生 GIF 直用；无 GIF 回退表情 SVG
+			if (!manualExpr && SCRIPT_GIFS) {
+				var gtab = SCRIPT_GIFS[config.shape] || SCRIPT_GIFS.cercle;
+				var gif = gtab[mood] || gtab.idle;
+				if (gif) {
+					// GIF 不能字符串换色 —— 换色时回退 SVG 表情轨道
+					if (config.color === "encre") return (dataUrlCache[key] = gif);
+				}
 			}
 			if (config.color !== "encre") {
 				var hex = (COLORS.find(function (c) { return c.id === config.color; }) || {}).hex || SOURCE_BODY_COLOR;
