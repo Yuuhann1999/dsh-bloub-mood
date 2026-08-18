@@ -52,7 +52,22 @@ for (const shape of SHAPES) {
 if (missing > 0) console.warn(`缺少 ${missing} 个素材（空值组合运行时回退 cercle）`);
 
 const assetsLiteral = `{\n${shapeEntries.join(',\n')}\n\t}`;
-const out = template.replace('/*__ASSETS__*/ {}', `/*__ASSETS__*/ ${assetsLiteral}`);
+let out = template.replace('/*__ASSETS__*/ {}', `/*__ASSETS__*/ ${assetsLiteral}`);
+
+// 剧本帧数据注入（lib/script-frames.js 的 SCRIPTS 对象字面量）
+const framesPath = join(root, 'lib', 'script-frames.js');
+if (existsSync(framesPath)) {
+  const framesSrc = readFileSync(framesPath, 'utf-8');
+  const m = framesSrc.match(/var SCRIPTS = (\{[\s\S]*\});\s*$/);
+  if (m) {
+    out = out.replace('/*__SCRIPTS__*/ {}', `/*__SCRIPTS__*/ ${m[1]}`);
+    console.log(`✓ 剧本帧数据已注入 (${(m[1].length / 1024).toFixed(0)} KB)`);
+  } else {
+    console.warn('⚠ script-frames.js 里未找到 SCRIPTS 字面量');
+  }
+} else {
+  console.warn('⚠ 无 lib/script-frames.js —— 剧本轨道禁用（单表情回退）');
+}
 writeFileSync(outPath, out);
 
 const totalKB = (shapeEntries.join('').length / 1024).toFixed(0);

@@ -24,6 +24,8 @@ window.__ModuleLoader__.load({
 
 		//#region 内嵌素材（build.mjs 生成）：EMBEDDED[shape][mood] = svg 文本（encre 墨色）
 		var EMBEDDED = /*__ASSETS__*/ {};
+		/** 剧本帧数据（build.mjs 注入）：SCRIPTS[shape][mood] = {dur, frames:[d...]} */
+		var SCRIPTS = /*__SCRIPTS__*/ {};
 		//#endregion
 
 		//#region 常量与配置
@@ -96,15 +98,57 @@ window.__ModuleLoader__.load({
 
 		/** 当前 mood（模块级） */
 		var currentMood = "idle";
+
+		/** 手动表情（点击图标随机切换；null=自动模式）。状态变化时自动退出。 */
+		var manualExpr = null;
+		/** 16 表情池（点击随机；内嵌表只有5个键，其余回 idle 壳但保留表情差异的眼神） */
+		var ALL_EXPRESSIONS = ["neutre", "attentif", "surpris", "excite", "heureux", "hilare", "colere", "triste", "effraye", "mefiant", "confus", "curieux", "fier", "timide", "blase", "somnolent"];
 		//#endregion
 
-		//#region 素材 → data URL（按 shape+color+mood 缓存；换色 = 字符串替换身体色）
+		//#region 素材体系（双轨：单表情 SVG 壳 + 剧本 bodyMorph 帧动画）
 		var dataUrlCache = {};
-		function assetDataUrl(mood) {
-			var key = config.shape + "|" + config.color + "|" + mood;
+
+		/** 剧本拼装：以单表情 SVG 为骨架，把 body path 换成 d:path() 连续形变 keyframes */
+		function buildScriptSvg(shape, mood, baseSvg) {
+			var script = (SCRIPTS[shape] && SCRIPTS[shape][mood]) || null;
+			if (!script || !script.frames || script.frames.length < 2) return null;
+			// 骨架里最长的 path = body
+			var re = /<path d="([^"]+)"/g;
+			var m; var bodyD = "";
+			while ((m = re.exec(baseSvg)) !== null) {
+				if (m[1].length > bodyD.length) bodyD = m[1];
+			}
+			if (!bodyD) return null;
+			var out = baseSvg.split('<path d="' + bodyD + '"').join('<path class="bloub-body" d="' + bodyD + '"');
+			var n = script.frames.length;
+			var kf = [];
+			for (var i = 0; i < n; i += 1) {
+				var pct = i === n - 1 ? 100 : +((i * 100) / (n - 1)).toFixed(2);
+				kf.push(pct + "%{d:path(\"" + script.frames[i] + "\")}");
+			}
+			var anim = '<style>.bloub-body{animation:bodyMorph ' + script.dur + 's linear infinite}@keyframes bodyMorph{' + kf.join("") + '}</style>';
+			out = out.replace("</svg>", anim + "</svg>");
+			return out;
+		}
+
+		/**
+		 * 素材 → data URL。手动表情（manualExpr 传入 16 表情 id）只用单表情轨道；
+		 * 自动状态走剧本轨道（有 SCRIPTS 数据时 d:path() 连续形变，无则回退单表情）。
+		 */
+		function assetDataUrl(mood, manualExpr) {
+			var key = config.shape + "|" + config.color + "|" + mood + (manualExpr ? "|m" + manualExpr : "");
 			if (dataUrlCache[key] !== undefined) return dataUrlCache[key];
 			var table = EMBEDDED[config.shape] || EMBEDDED.cercle;
-			var svg = table[mood] || table.idle;
+			var svg;
+			if (manualExpr) {
+				svg = table[manualExpr] || table.idle;
+			} else {
+				svg = table[mood] || table.idle;
+				if (SCRIPTS && SCRIPTS[config.shape] && SCRIPTS[config.shape][mood]) {
+					var scripted = buildScriptSvg(config.shape, mood, svg);
+					if (scripted) svg = scripted;
+				}
+			}
 			if (!svg && EMBEDDED.cercle) svg = EMBEDDED.cercle[mood] || EMBEDDED.cercle.idle;
 			if (!svg) return (dataUrlCache[key] = null);
 			if (config.color !== "encre") {
@@ -152,8 +196,18 @@ window.__ModuleLoader__.load({
 			styleEl = document.createElement("style");
 			styleEl.id = "dsh-bloub-mood-styles";
 			styleEl.textContent =
-				"img.dsh-bloub-mood-logo { object-fit: contain; display: inline-block; pointer-events: none; }";
+				"img.dsh-bloub-mood-logo { object-fit: contain; display: inline-block; }\n" +
+				"img.dsh-bloub-mood-logo, svg image.dsh-bloub-mood-logo { cursor: pointer; }\n" +
+				".dsh-bloub-mood-logo:active { transform: scale(0.9); }";
 			document.head.appendChild(styleEl);
+			// 点击随机表情（事件委托：img 或 SVG image 都命中）
+			document.addEventListener("click", function (ev) {
+				var t = ev.target;
+				if (!t || !t.classList || !t.classList.contains("dsh-bloub-mood-logo")) return;
+				var pool = ALL_EXPRESSIONS.filter(function (e) { return e !== manualExpr; });
+				manualExpr = pool[Math.floor(Math.random() * pool.length)];
+				applyMoodEverywhere(currentMood);
+			});
 		}
 
 		function isWhaleSvg(svg) {
@@ -483,10 +537,61 @@ window.__ModuleLoader__.load({
 		//#endregion
 
 		//#region 配置变更应用
+		/** 应用当前显示（手动表情优先于状态 mood） */
+		function applyMoodEverywhere(mood) {
+			if (!config.enabled) return;
+			if (manualExpr) {
+				setFaviconManual(manualExpr);
+				huntAllManual(manualExpr);
+			} else {
+				setFavicon(mood);
+				huntAll(mood);
+			}
+		}
+
+		function setFaviconManual(expr) {
+			var url = assetDataUrl("idle", expr);
+			if (!url || typeof document === "undefined") return;
+			var link = ensureFaviconLink();
+			link.setAttribute("type", "image/svg+xml");
+			link.setAttribute("href", url);
+		}
+
+		function huntAllManual(expr) {
+			if (typeof document === "undefined") return;
+			injectStyles();
+			sweepOrphans();
+			var svgs = document.querySelectorAll("svg");
+			for (var i = 0; i < svgs.length; i += 1) {
+				var svg = svgs[i];
+				if (isWordmarkSvg(svg)) replaceWordmarkManual(svg, expr);
+				else if (isWhaleSvg(svg)) replaceWhaleManual(svg, expr);
+			}
+		}
+
+		function replaceWhaleManual(svg, expr) {
+			var url = assetDataUrl("idle", expr);
+			if (!url) return;
+			var prev = svg.previousElementSibling;
+			var img = prev && prev.classList && prev.classList.contains("dsh-bloub-mood-logo") ? prev : null;
+			if (img === null) { replaceWhale(svg, "idle"); return; }
+			if (img.getAttribute("src") !== url) img.setAttribute("src", url);
+		}
+
+		function replaceWordmarkManual(svg, expr) {
+			var url = assetDataUrl("idle", expr);
+			if (!url) return;
+			var img = svg.querySelector("image.dsh-bloub-mood-logo");
+			if (img === null) { replaceWordmark(svg, "idle"); return; }
+			if (img.getAttribute("href") !== url) {
+				img.setAttribute("href", url);
+				img.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", url);
+			}
+		}
+
 		function applyConfigChange() {
 			invalidateAssets();
-			setFavicon(currentMood);
-			huntAll(currentMood);
+			applyMoodEverywhere(currentMood);
 		}
 		//#endregion
 
@@ -860,12 +965,14 @@ window.__ModuleLoader__.load({
 				function () {
 					if (typeof document === "undefined") return;
 
+					// 状态变化 → 退出手动表情（点击随机模式）
+					manualExpr = null;
+
 					function tick() {
 						currentMood = mood;
 						var idleLong = mood === "idle" && Date.now() - lastActiveRef.current > SLEEPY_AFTER_MS;
 						var m = idleLong ? "sleepy" : mood;
-						setFavicon(m);
-						huntAll(m);
+						applyMoodEverywhere(m);
 					}
 
 					tick();
@@ -915,7 +1022,8 @@ window.__ModuleLoader__.load({
 					huntQueued = true;
 					Promise.resolve().then(function () {
 						huntQueued = false;
-						huntAll(currentMood);
+						if (manualExpr) huntAllManual(manualExpr);
+						else huntAll(currentMood);
 					});
 				}
 
