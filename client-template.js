@@ -308,6 +308,11 @@ window.__ModuleLoader__.load({
 			if (svg.style.display !== "none")
 				svg.style.setProperty("display", "none", "important");
 			if (img.getAttribute("src") !== url) img.setAttribute("src", url);
+			// GIF 素材（316 viewBox）比 SVG（250 viewBox）主体小 ~20%——放大对齐视觉
+			var isGif = url.indexOf("data:image/gif") === 0;
+			if (isGif && img.className.indexOf("is-gif") < 0) img.className += " is-gif";
+			if (!isGif && img.className.indexOf("is-gif") >= 0)
+				img.className = img.className.replace(" is-gif", "");
 		}
 
 		/** BrandWordmark 手术：⚫ <wordText> [<badgeText>]（徽章文字留空则隐藏徽章） */
@@ -343,6 +348,11 @@ window.__ModuleLoader__.load({
 			if (cur !== url) {
 				img.setAttribute("href", url);
 				img.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", url);
+				// GIF（316 viewBox 主体 63%）放大到与 SVG（250 viewBox 80%）视觉一致: 23 * 1.264 ≈ 29
+				var isGif = url.indexOf("data:image/gif") === 0;
+				img.setAttribute("width", isGif ? "29" : "23");
+				img.setAttribute("height", isGif ? "29" : "23");
+				img.setAttribute("x", isGif ? "-3" : "0");
 			}
 
 			// ② 主字标（隐藏原字母 path，插入配置文字）
