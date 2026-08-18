@@ -34,13 +34,16 @@ for (const shape of SHAPES) {
   for (const mood of Object.keys(MOODS)) {
     const p = join(assetsDir, `${shape}-${mood}.svg`);
     if (!existsSync(p)) { missing++; moodEntries.push('null'); continue; }
-    const text = readFileSync(p, 'utf-8').trim();
+    let text = readFileSync(p, 'utf-8').trim();
     if (!(text.startsWith('<svg') || text.startsWith('<?xml'))) {
       console.warn(`⚠ ${shape}-${mood}.svg 不像 SVG，已置空`);
       missing++;
       moodEntries.push('null');
       continue;
     }
+    // jsdom XMLSerializer 会在根元素重复 xmlns 声明（合法 XML 但 <img> 解析裂图），
+    // 只保留第一个
+    text = text.replace(/(<svg\b[^>]*?) xmlns="http:\/\/www\.w3\.org\/2000\/svg"([^>]* xmlns="http:\/\/www\.w3\.org\/2000\/svg")/, '$1$2');
     moodEntries.push(JSON.stringify(text));
   }
   shapeEntries.push(`\t\t${JSON.stringify(shape)}: {\n\t\t\t${Object.keys(MOODS).map((m, i) => `${JSON.stringify(m)}: ${moodEntries[i]}`).join(',\n\t\t\t')}\n\t\t}`);
