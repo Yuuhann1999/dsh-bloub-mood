@@ -235,8 +235,9 @@ window.__ModuleLoader__.load({
 				var el = null;
 				if (t && t.closest) el = t.closest(".dsh-bloub-mood-logo");
 				if (el === null && t && t.classList && t.classList.contains("dsh-bloub-mood-logo")) el = t;
-				// 点击目标是我们 img 的祖先容器（如 brand 按钮）：向下找我们注入的 img/image
-				if (el === null && t && t.querySelector) {
+				// 点击目标是我们 img 的小容器（brand 按钮 / fishHitbox span）：向下找注入元素。
+				// 只对button/span等小容器生效——div/body大容器向下搜会误伤空白点击。
+				if (el === null && t && t.querySelector && (t.tagName === "BUTTON" || t.tagName === "SPAN")) {
 					var inner = t.querySelector("img.dsh-bloub-mood-logo, svg image.dsh-bloub-mood-logo");
 					if (inner !== null) el = inner;
 				}
@@ -777,13 +778,7 @@ window.__ModuleLoader__.load({
 			// 当前配置的五表情预览（大图 = running，小排 = 全部）
 			var shapeZh = (SHAPES.find(function (s) { return s.id === shape; }) || {}).zh || shape;
 			var colorZh = (COLORS.find(function (c) { return c.id === color; }) || {}).zh || color;
-			var moodLabels = [
-				["running", "专注"],
-				["interaction", "好奇"],
-				["completed", "得意"],
-				["idle", "平静"],
-				["sleepy", "困倦"],
-			];
+			var exprZh = (EXPRESSIONS.find(function (x) { return x.id === defaultExpr; }) || {}).zh || defaultExpr;
 
 			return jsxRuntime.jsxs("div", {
 				style: ui.group,
@@ -825,39 +820,10 @@ window.__ModuleLoader__.load({
 						style: ui.previewWrap,
 						children: jsxRuntime.jsx("img", {
 							style: ui.previewImg,
-							src: thumbUrl(shape, color, "running"),
+							src: thumbUrl(shape, color, defaultExpr),
 							alt: "预览",
 						}),
 					}),
-					jsxRuntime.jsx("div", {
-						style: { ...ui.row, justifyContent: "center", gap: "14px" },
-						children: moodLabels.map(function (ml) {
-							return jsxRuntime.jsxs(
-								"div",
-								{
-									style: {
-										display: "flex",
-										flexDirection: "column",
-										alignItems: "center",
-										gap: "4px",
-									},
-									children: [
-										jsxRuntime.jsx("img", {
-											style: { width: "30px", height: "30px", objectFit: "contain" },
-											src: thumbUrl(shape, color, ml[0]),
-											alt: ml[1],
-										}),
-										jsxRuntime.jsx("span", {
-											style: { fontSize: "11px", opacity: 0.6 },
-											children: ml[1],
-										}),
-									],
-								},
-								ml[0],
-							);
-						}),
-					}),
-
 					// 表情：16 网格（默认初始表情；点击图标随机切换仍全量可用）
 					jsxRuntime.jsx("div", { style: ui.title, children: "表情 · " + ((EXPRESSIONS.find(function (x) { return x.id === defaultExpr; }) || {}).zh || defaultExpr) }),
 					jsxRuntime.jsx("div", {
