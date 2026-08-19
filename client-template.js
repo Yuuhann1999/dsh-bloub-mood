@@ -132,6 +132,80 @@ window.__ModuleLoader__.load({
 
 		/** 手动表情（点击图标随机切换；null=自动模式）。状态变化时自动退出。 */
 		var manualExpr = null;
+
+		/** 宿主 DOM 原值账本：插件停用/卸载时精确恢复，不依赖 React 重渲染。 */
+		var originalTexts = [];
+		var originalStyles = [];
+		var originalAttrs = [];
+
+		function rememberText(el) {
+			if (originalTexts.some(function (row) { return row.el === el; })) return;
+			originalTexts.push({ el: el, value: el.textContent });
+		}
+
+		function setHostText(el, value) {
+			rememberText(el);
+			if (el.textContent !== value) el.textContent = value;
+		}
+
+		function restoreHostText(el) {
+			var row = originalTexts.find(function (item) { return item.el === el; });
+			if (row && el.textContent !== row.value) el.textContent = row.value;
+		}
+
+		function rememberStyle(el, property) {
+			if (originalStyles.some(function (row) { return row.el === el && row.property === property; })) return;
+			originalStyles.push({
+				el: el,
+				property: property,
+				value: el.style.getPropertyValue(property),
+				priority: el.style.getPropertyPriority(property),
+			});
+		}
+
+		function setHostStyle(el, property, value, priority) {
+			rememberStyle(el, property);
+			if (el.style.getPropertyValue(property) !== value || el.style.getPropertyPriority(property) !== (priority || "")) {
+				el.style.setProperty(property, value, priority || "");
+			}
+		}
+
+		function removeHostStyle(el, property) {
+			rememberStyle(el, property);
+			if (el.style.getPropertyValue(property)) el.style.removeProperty(property);
+		}
+
+		function rememberAttr(el, name) {
+			if (originalAttrs.some(function (row) { return row.el === el && row.name === name; })) return;
+			originalAttrs.push({ el: el, name: name, had: el.hasAttribute(name), value: el.getAttribute(name) });
+		}
+
+		function setHostAttr(el, name, value) {
+			rememberAttr(el, name);
+			if (el.getAttribute(name) !== String(value)) el.setAttribute(name, String(value));
+		}
+
+		function restoreHostDom() {
+			for (var i = originalTexts.length - 1; i >= 0; i -= 1) {
+				var text = originalTexts[i];
+				if (text.el.isConnected) text.el.textContent = text.value;
+			}
+			for (var j = originalAttrs.length - 1; j >= 0; j -= 1) {
+				var attr = originalAttrs[j];
+				if (!attr.el.isConnected) continue;
+				if (attr.had) attr.el.setAttribute(attr.name, attr.value);
+				else attr.el.removeAttribute(attr.name);
+			}
+			for (var k = originalStyles.length - 1; k >= 0; k -= 1) {
+				var style = originalStyles[k];
+				if (!style.el.isConnected) continue;
+				if (style.value) style.el.style.setProperty(style.property, style.value, style.priority);
+				else style.el.style.removeProperty(style.property);
+			}
+			originalTexts = [];
+			originalAttrs = [];
+			originalStyles = [];
+		}
 		//#endregion
 
 		//#region 素材体系（双轨：单表情 SVG 壳 + 剧本 bodyMorph 帧动画）
@@ -151,8 +225,8 @@ window.__ModuleLoader__.load({
 			var svg = table[expr] || table.neutre;
 			if (!svg && EMBEDDED.cercle) svg = EMBEDDED.cercle[expr] || EMBEDDED.cercle.neutre;
 			if (!svg) return (dataUrlCache[key] = null);
-			// 剧本轨道（仅自动状态）：引擎原生 GIF 直用；无 GIF 回退表情 SVG
-			if (!manualExpr && SCRIPT_GIFS) {
+			// 剧本轨道（仅自动状态）：sleepy GIF 只有三个点，会让 logo 本体消失，因此使用完整困倦 SVG
+			if (!manualExpr && mood !== "sleepy" && SCRIPT_GIFS) {
 				var gtab = SCRIPT_GIFS[config.shape] || SCRIPT_GIFS.cercle;
 				var gif = gtab[mood] || gtab.idle;
 				if (gif) {
@@ -174,6 +248,10 @@ window.__ModuleLoader__.load({
 		//#region favicon
 		var faviconLink = null;
 		var faviconOriginalHref = null;
+		var faviconOriginalType = null;
+		var faviconOriginalHadType = false;
+		var faviconCreated = false;
+		var faviconCaptured = false;
 
 		function ensureFaviconLink() {
 			if (faviconLink !== null && document.head.contains(faviconLink)) return faviconLink;
@@ -182,19 +260,30 @@ window.__ModuleLoader__.load({
 				link = document.createElement("link");
 				link.setAttribute("rel", "icon");
 				document.head.appendChild(link);
+				faviconCreated = true;
 			}
 			faviconLink = link;
-			if (faviconOriginalHref === null) faviconOriginalHref = link.getAttribute("href");
+			if (!faviconCaptured) {
+				faviconOriginalHref = link.getAttribute("href");
+				faviconOriginalHadType = link.hasAttribute("type");
+				faviconOriginalType = link.getAttribute("type");
+				faviconCaptured = true;
+			}
 			return link;
+		}
+
+		function setFaviconUrl(url) {
+			var link = ensureFaviconLink();
+			var type = url.indexOf("data:image/gif") === 0 ? "image/gif" : "image/svg+xml";
+			if (link.getAttribute("type") !== type) link.setAttribute("type", type);
+			if (link.getAttribute("href") !== url) link.setAttribute("href", url);
 		}
 
 		function setFavicon(mood) {
 			if (typeof document === "undefined") return;
 			var url = assetDataUrl(mood);
 			if (!url) return;
-			var link = ensureFaviconLink();
-			link.setAttribute("type", "image/svg+xml");
-			if (link.getAttribute("href") !== url) link.setAttribute("href", url);
+			setFaviconUrl(url);
 		}
 		//#endregion
 
@@ -202,33 +291,36 @@ window.__ModuleLoader__.load({
 		var styleEl = null;
 		function injectStyles() {
 			if (styleEl !== null || typeof document === "undefined") return;
-			styleEl = document.createElement("style");
-			styleEl.id = "dsh-bloub-mood-styles";
-			styleEl.textContent =
-				"img.dsh-bloub-mood-logo { object-fit: contain; display: inline-block; pointer-events: auto; }\n" +
-				"img.dsh-bloub-mood-logo, svg image.dsh-bloub-mood-logo { cursor: pointer; }\n" +
-				"svg image.dsh-bloub-mood-logo { pointer-events: all; }\n" +
-				".dsh-bloub-mood-logo:active { opacity: 0.75; }";
-			document.head.appendChild(styleEl);
-			// 点击随机表情（事件委托：img 或 SVG image 都命中）
-			document.addEventListener("click", function (ev) {
-				var t = ev.target;
-				var el = null;
-				if (t && t.closest) el = t.closest(".dsh-bloub-mood-logo");
-				if (el === null && t && t.classList && t.classList.contains("dsh-bloub-mood-logo")) el = t;
-				// 点击目标是我们 img 的小容器（brand 按钮 / fishHitbox span）：向下找注入元素。
-				// 只对button/span等小容器生效——div/body大容器向下搜会误伤空白点击。
-				if (el === null && t && t.querySelector && (t.tagName === "BUTTON" || t.tagName === "SPAN")) {
-					var inner = t.querySelector("img.dsh-bloub-mood-logo, svg image.dsh-bloub-mood-logo");
-					if (inner !== null) el = inner;
-				}
-				if (el === null) return;
-				ev.stopPropagation();
-				ev.preventDefault();
-				var pool = EXPRESSIONS.map(function (x) { return x.id; }).filter(function (e) { return e !== manualExpr; });
-				manualExpr = pool[Math.floor(Math.random() * pool.length)];
-				applyMoodEverywhere(currentMood);
-			}, true);
+			styleEl = document.getElementById("dsh-bloub-mood-styles");
+			if (styleEl === null) {
+				styleEl = document.createElement("style");
+				styleEl.id = "dsh-bloub-mood-styles";
+				styleEl.textContent =
+					"img.dsh-bloub-mood-logo { object-fit: contain; display: inline-block; pointer-events: auto; }\n" +
+					"img.dsh-bloub-mood-logo, svg image.dsh-bloub-mood-logo { cursor: pointer; }\n" +
+					"svg image.dsh-bloub-mood-logo { pointer-events: all; }\n" +
+					".dsh-bloub-mood-logo:active { opacity: 0.75; }";
+				document.head.appendChild(styleEl);
+			}
+		}
+
+		/** 点击随机表情（事件委托：img 或 SVG image 都命中）。 */
+		function handleLogoClick(ev) {
+			if (!config.enabled) return;
+			var t = ev.target;
+			var el = null;
+			if (t && t.closest) el = t.closest(".dsh-bloub-mood-logo");
+			if (el === null && t && t.classList && t.classList.contains("dsh-bloub-mood-logo")) el = t;
+			// 点击目标是我们 img 的小容器（brand 按钮 / fishHitbox span）：向下找注入元素。
+			// 只对button/span等小容器生效——div/body大容器向下搜会误伤空白点击。
+			if (el === null && t && t.querySelector && (t.tagName === "BUTTON" || t.tagName === "SPAN")) {
+				var inner = t.querySelector("img.dsh-bloub-mood-logo, svg image.dsh-bloub-mood-logo");
+				if (inner !== null) el = inner;
+			}
+			if (el === null) return;
+			var pool = EXPRESSIONS.map(function (x) { return x.id; }).filter(function (e) { return e !== manualExpr; });
+			manualExpr = pool[Math.floor(Math.random() * pool.length)];
+			applyMoodEverywhere(currentMood);
 		}
 
 		function isWhaleSvg(svg) {
@@ -305,8 +397,7 @@ window.__ModuleLoader__.load({
 				img.style.height = size.h * SIZE_BOOST + "px";
 				parent.insertBefore(img, svg);
 			}
-			if (svg.style.display !== "none")
-				svg.style.setProperty("display", "none", "important");
+			if (svg.style.display !== "none") setHostStyle(svg, "display", "none", "important");
 			if (img.getAttribute("src") !== url) img.setAttribute("src", url);
 			// GIF（316 viewBox 主体63%）比 SVG（250 viewBox 80%）小 ~20%：
 			// GIF 放大 width/height + 负 margin 抵消布局膨胀（视觉对齐 SVG、容器不变）
@@ -351,8 +442,7 @@ window.__ModuleLoader__.load({
 				img.setAttribute("preserveAspectRatio", "xMidYMid meet");
 				svg.insertBefore(img, whaleG.parentNode === svg ? whaleG : svg.firstChild);
 			}
-			if (whaleG.style.display !== "none")
-				whaleG.style.setProperty("display", "none", "important");
+			if (whaleG.style.display !== "none") setHostStyle(whaleG, "display", "none", "important");
 			var cur = img.getAttribute("href");
 			if (cur !== url) {
 				img.setAttribute("href", url);
@@ -369,8 +459,7 @@ window.__ModuleLoader__.load({
 			for (var k = 0; k < kids.length; k += 1) {
 				var node = kids[k];
 				if (node.tagName === "path" && node.parentNode === svg) {
-					if (node.style.display !== "none")
-						node.style.setProperty("display", "none", "important");
+					if (node.style.display !== "none") setHostStyle(node, "display", "none", "important");
 				}
 			}
 			var text = svg.querySelector("text.dsh-bloub-mood-word");
@@ -392,8 +481,7 @@ window.__ModuleLoader__.load({
 			var badgeRect = svg.querySelector("rect");
 			var badgeText = svg.querySelector("text.dsh-bloub-mood-badge");
 			if (!config.badgeText) {
-				if (badgeRect !== null && badgeRect.style.display !== "none")
-					badgeRect.style.setProperty("display", "none", "important");
+				if (badgeRect !== null && badgeRect.style.display !== "none") setHostStyle(badgeRect, "display", "none", "important");
 				if (badgeText !== null && badgeText.parentNode !== null)
 					badgeText.parentNode.removeChild(badgeText);
 				return;
@@ -401,8 +489,7 @@ window.__ModuleLoader__.load({
 			if (badgeG !== null) {
 				var bpaths = badgeG.querySelectorAll("path");
 				for (var b = 0; b < bpaths.length; b += 1) {
-					if (bpaths[b].style.display !== "none")
-						bpaths[b].style.setProperty("display", "none", "important");
+					if (bpaths[b].style.display !== "none") setHostStyle(bpaths[b], "display", "none", "important");
 				}
 			}
 			if (badgeRect === null) return;
@@ -417,12 +504,9 @@ window.__ModuleLoader__.load({
 			var pad = 4.5;
 			var bw = config.badgeText.length * unitsPerChar + pad * 2;
 			var bx = 28 + wordW + BADGE_GAP;
-			if (badgeRect.style.display === "none")
-				badgeRect.style.removeProperty("display");
-			if (badgeRect.getAttribute("x") !== String(bx))
-				badgeRect.setAttribute("x", String(bx));
-			if (badgeRect.getAttribute("width") !== String(bw))
-				badgeRect.setAttribute("width", String(bw));
+			if (badgeRect.style.display === "none") removeHostStyle(badgeRect, "display");
+			if (badgeRect.getAttribute("x") !== String(bx)) setHostAttr(badgeRect, "x", bx);
+			if (badgeRect.getAttribute("width") !== String(bw)) setHostAttr(badgeRect, "width", bw);
 			if (badgeText === null) {
 				var ns3 = "http://www.w3.org/2000/svg";
 				badgeText = document.createElementNS(ns3, "text");
@@ -448,23 +532,19 @@ window.__ModuleLoader__.load({
 		 * heroHeadline 为空 → 保留原文（不干预）；heroBadge 为空 → 隐藏徽章。
 		 */
 		function replaceHeroText() {
-			if (!config.heroHeadline && !config.heroBadge) return;
-			if (config.heroHeadline) {
-				var heads = document.querySelectorAll(".pXSMma_headlineText");
-				for (var i = 0; i < heads.length; i += 1) {
-					if (heads[i].textContent !== config.heroHeadline)
-						heads[i].textContent = config.heroHeadline;
-				}
+			var heads = document.querySelectorAll(".pXSMma_headlineText");
+			for (var i = 0; i < heads.length; i += 1) {
+				if (config.heroHeadline) setHostText(heads[i], config.heroHeadline);
+				else restoreHostText(heads[i]);
 			}
 			var badges = document.querySelectorAll(".pXSMma_previewBadge");
 			for (var j = 0; j < badges.length; j += 1) {
 				var el = badges[j];
 				if (!config.heroBadge) {
-					if (el.style.display !== "none")
-						el.style.setProperty("display", "none", "important");
+					if (el.style.display !== "none") setHostStyle(el, "display", "none", "important");
 				} else {
-					if (el.style.display === "none") el.style.removeProperty("display");
-					if (el.textContent !== config.heroBadge) el.textContent = config.heroBadge;
+					if (el.style.display === "none") removeHostStyle(el, "display");
+					setHostText(el, config.heroBadge);
 				}
 			}
 		}
@@ -489,46 +569,40 @@ window.__ModuleLoader__.load({
 				for (var k = 0; k < inners.length; k += 1) {
 					if (inners[k].parentNode !== null) inners[k].parentNode.removeChild(inners[k]);
 				}
-				var hidden = svg.querySelectorAll("[style*='display: none'], [style*='display:none']");
-				for (var h = 0; h < hidden.length; h += 1) hidden[h].style.removeProperty("display");
-				var rect = svg.querySelector("rect");
-				if (rect !== null) {
-					rect.removeAttribute("data-bloub-hidden");
-					// 还原徽章底板原位置（官方值 x=129.348 w=52）
-					if (rect.getAttribute("x") !== "129.348") rect.setAttribute("x", "129.348");
-					if (rect.getAttribute("width") !== "52") rect.setAttribute("width", "52");
-				}
 			}
-			// FishLogo svg 显示还原（按签名找，不依赖 data 标记）
-			var allSvgs = document.querySelectorAll("svg");
-			for (var w = 0; w < allSvgs.length; w += 1) {
-				var s2 = allSvgs[w];
-				if (isWhaleSvg(s2) && s2.style.display === "none") s2.style.removeProperty("display");
+			// 设置页导航：移除注入图片，原齿轮由原值账本恢复。
+			var navIcons = document.querySelectorAll("img.dsh-bloub-nav-icon");
+			for (var n = 0; n < navIcons.length; n += 1) {
+				if (navIcons[n].parentNode !== null) navIcons[n].parentNode.removeChild(navIcons[n]);
 			}
-			// 首页文字还原：仅还原我们改过的（无法精确知道原文，交给 React 重渲染；徽章显示还原）
-			var badges = document.querySelectorAll(".pXSMma_previewBadge");
-			for (var b = 0; b < badges.length; b += 1) {
-				if (badges[b].style.display === "none") badges[b].style.removeProperty("display");
-			}
+			// 精确还原 FishLogo、wordmark、Hero 与导航宿主节点。
+			restoreHostDom();
 			// favicon 还原
 			restoreFaviconOfficial();
 			// 注入的样式表移除
-			if (styleEl !== null && styleEl.parentNode !== null) {
-				styleEl.parentNode.removeChild(styleEl);
+			if (styleEl !== null) {
+				if (styleEl.parentNode !== null) styleEl.parentNode.removeChild(styleEl);
 				styleEl = null;
 			}
 		}
 
 		/** favicon 还原为官方 /favicon.svg */
 		function restoreFaviconOfficial() {
-			if (faviconLink === null) return;
-			if (faviconOriginalHref !== null) {
-				faviconLink.setAttribute("href", faviconOriginalHref);
-			} else if (faviconLink.parentNode !== null) {
-				faviconLink.parentNode.removeChild(faviconLink);
+			if (faviconLink === null || !faviconCaptured) return;
+			if (faviconCreated) {
+				if (faviconLink.parentNode !== null) faviconLink.parentNode.removeChild(faviconLink);
+			} else {
+				if (faviconOriginalHref !== null) faviconLink.setAttribute("href", faviconOriginalHref);
+				else faviconLink.removeAttribute("href");
+				if (faviconOriginalHadType) faviconLink.setAttribute("type", faviconOriginalType);
+				else faviconLink.removeAttribute("type");
 			}
 			faviconLink = null;
 			faviconOriginalHref = null;
+			faviconOriginalType = null;
+			faviconOriginalHadType = false;
+			faviconCreated = false;
+			faviconCaptured = false;
 		}
 
 /** 设置页导航图标：把"心情图标 / Mood"行的齿轮换成黑球表情（DOM 后处理） */
@@ -567,7 +641,8 @@ window.__ModuleLoader__.load({
 				icon.alt = "";
 				icon.setAttribute("aria-hidden", "true");
 				icon.style.cssText = "width:16px;height:16px;object-fit:contain;display:block;";
-				gear.parentNode.replaceChild(icon, gear);
+				setHostStyle(gear, "display", "none", "important");
+				gear.parentNode.insertBefore(icon, gear.nextSibling);
 			}
 		}
 
@@ -620,7 +695,11 @@ window.__ModuleLoader__.load({
 		//#region 配置变更应用
 		/** 应用当前显示（手动表情优先于状态 mood） */
 		function applyMoodEverywhere(mood) {
-			if (!config.enabled) return;
+			if (!config.enabled) {
+				manualExpr = null;
+				teardownAll();
+				return;
+			}
 			if (manualExpr) {
 				setFaviconManual(manualExpr);
 				huntAllManual(manualExpr);
@@ -633,15 +712,19 @@ window.__ModuleLoader__.load({
 		function setFaviconManual(expr) {
 			var url = assetDataUrl("idle", expr);
 			if (!url || typeof document === "undefined") return;
-			var link = ensureFaviconLink();
-			link.setAttribute("type", "image/svg+xml");
-			link.setAttribute("href", url);
+			setFaviconUrl(url);
 		}
 
 		function huntAllManual(expr) {
 			if (typeof document === "undefined") return;
+			if (!config.enabled) {
+				teardownAll();
+				return;
+			}
 			injectStyles();
 			sweepOrphans();
+			replaceHeroText();
+			replaceSettingsNavIcon();
 			var svgs = document.querySelectorAll("svg");
 			for (var i = 0; i < svgs.length; i += 1) {
 				var svg = svgs[i];
@@ -1040,7 +1123,7 @@ window.__ModuleLoader__.load({
 					jsxRuntime.jsx("div", {
 						style: ui.hint,
 						children:
-							"表情按会话状态自动切换（见上方五张小图）：专注=执行中 · 好奇=等你输入 · 得意=完成待读 · 平静=空闲 · 困倦=挂机 10 分钟。素材来自 bloub（MIT）。",
+							"表情按会话状态自动切换（见上方五张小图）：专注=执行中 · 好奇=等你输入 · 得意=完成待读 · 平静=空闲 · 困倦=挂机 2 分钟。素材来自 bloub（MIT）。",
 					}),
 				],
 			});
@@ -1068,9 +1151,9 @@ window.__ModuleLoader__.load({
 					manualExpr = null;
 
 					function tick() {
-						currentMood = mood;
 						var idleLong = mood === "idle" && Date.now() - lastActiveRef.current > SLEEPY_AFTER_MS;
 						var m = idleLong ? "sleepy" : mood;
+						currentMood = m;
 						applyMoodEverywhere(m);
 					}
 
@@ -1114,15 +1197,15 @@ window.__ModuleLoader__.load({
 				),
 			);
 
-			if (typeof document !== "undefined") {
+			if (typeof document !== "undefined") ctx.effect(function () {
+				var active = true;
 				var huntQueued = false;
 				function scheduleHunt() {
-					if (huntQueued) return;
+					if (!active || huntQueued) return;
 					huntQueued = true;
 					Promise.resolve().then(function () {
 						huntQueued = false;
-						if (manualExpr) huntAllManual(manualExpr);
-						else huntAll(currentMood);
+						if (active) applyMoodEverywhere(currentMood);
 					});
 				}
 
@@ -1133,8 +1216,16 @@ window.__ModuleLoader__.load({
 					attributes: true,
 					attributeFilter: ["class", "style"],
 				});
+				document.addEventListener("click", handleLogoClick, true);
 				scheduleHunt();
-			}
+				return function () {
+					active = false;
+					mo.disconnect();
+					document.removeEventListener("click", handleLogoClick, true);
+					manualExpr = null;
+					teardownAll();
+				};
+			});
 		}
 		//#endregion
 

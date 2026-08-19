@@ -1,7 +1,7 @@
 {
   "name": "dsh-bloub-mood",
   "description": "Animated mood icon for DeepSeek Harness: favicon, sidebar wordmark and hero headline swap between bloub expression animations by session state, with 8 shapes, 12 colors and custom texts configurable in Settings.",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -27,6 +27,7 @@
   },
   "files": [
     "cordis.patch.yml",
+    "THIRD_PARTY_NOTICES.md",
     "lib/index.js",
     "lib/client.js",
     "assets-expressions/*.svg",
@@ -50,5 +51,11 @@
   "bugs": {
     "url": "https://github.com/Yuuhann1999/dsh-bloub-mood/issues"
   },
-  "homepage": "https://github.com/Yuuhann1999/dsh-bloub-mood#readme"
+  "homepage": "https://github.com/Yuuhann1999/dsh-bloub-mood#readme",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^29.1.1"
+  }
 }
