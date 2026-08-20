@@ -1,0 +1,22 @@
+# dsh-bloub-mood bundle patch: browser-roster row (a `dsh.client` entry) +
+# 桌面启动子功能的默认配置（v2.2.0 起 node 半边物化并维护桌面入口）。
+#
+# node 半边（lib/index.js）：
+#   - 物化 macOS「DSH Desktop.app」/ Windows 开始菜单 + 桌面快捷方式
+#   - /desktop-entry/* 路由（设置页开关与图标选择）
+# 浏览器半边（lib/client.js）不变地承载表情/心情系统，设置页新增桌面启动区块。
+#
+# config.desktopEntry 可调（均可省略）：
+#   enabled     默认 true；false = 不物化入口（设置页开关会覆盖并持久化）
+#   icon        默认 classic（classic / joy / excite）
+#   appName     默认 "DSH Desktop"
+#   windowSize  默认 "1480x920"
+- insert:
+    - id: ui-bloub-mood
+      name: 'dsh-bloub-mood'
+      config:
+        desktopEntry:
+          enabled: true
+          icon: classic
+          appName: DSH Desktop
+          windowSize: 1480x920

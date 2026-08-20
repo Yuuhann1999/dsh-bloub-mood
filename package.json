@@ -1,0 +1,62 @@
+{
+  "name": "dsh-bloub-mood",
+  "description": "Animated mood icon for DeepSeek Harness: favicon, sidebar wordmark and hero headline swap between bloub expression animations by session state, with 8 shapes, 12 colors and custom texts configurable in Settings. v2.2.0：内置桌面启动（macOS .app / Windows 快捷方式，共用 dsh web 后端，设置页可开关与换图标）。",
+  "version": "2.2.0",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Yuuhann1999/dsh-bloub-mood.git"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "web",
+    "favicon",
+    "logo",
+    "animated",
+    "bloub",
+    "mood"
+  ],
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "THIRD_PARTY_NOTICES.md",
+    "lib/client.js",
+    "assets-expressions/*.svg",
+    "assets-scripts/*.gif",
+    "client-template.js",
+    "build.mjs",
+    "assets-appicons"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-runtime",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  },
+  "author": "Yuuhann1999",
+  "bugs": {
+    "url": "https://github.com/Yuuhann1999/dsh-bloub-mood/issues"
+  },
+  "homepage": "https://github.com/Yuuhann1999/dsh-bloub-mood#readme",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^29.1.1"
+  }
+}
