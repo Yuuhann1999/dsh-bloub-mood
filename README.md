@@ -91,8 +91,10 @@ MIT
 给共享的 `dsh web` 后端一个桌面入口，作为 bloub mood 的内置子功能（原独立插件
 dsh-desktop-entry 已合并进来）：
 
-- **macOS**：`~/Applications/DSH Desktop.app`；**Windows**：开始菜单 `.cmd` 启动器
-  + 桌面 `.lnk` 快捷方式（图标 `.ico` 由插件生成）。
+- **macOS**：`~/Applications/DSH Desktop.app` —— **原生独立 App**（系统 WebKit 内核编译壳：
+  Dock 自带图标与名字、独立进程、外链转默认浏览器、离线自动拉起后端；需 Xcode Command
+  Line Tools，缺失时自动回退 Chromium app 窗口）。**Windows**：开始菜单 `.cmd` 启动器
+  + 桌面 `.lnk` 快捷方式（图标 `.ico` 由插件生成，暂为浏览器窗口）。
 - 双击入口：后端在线直接复用；离线则后台拉起 `dsh web`（至多等 120 秒），
   然后用 Chromium 家族 `--app` 模式打开无浏览器栏的桌面窗口。
 - **设置页 → 心情图标**，最下面新增「桌面启动 / Desktop Launch」：

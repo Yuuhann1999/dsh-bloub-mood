@@ -11,12 +11,13 @@ bloub mood 心情图标插件（v2.2.0）：把 DSH web 端 logo/状态点换成
 - `lib/desktop-entry.mjs` — 桌面启动核心（mac/win 双平台物化、开关/图标 API）
 - `assets-expressions/` `assets-scripts/` — 表情素材（构建时内嵌进 client.js）
 - `assets-appicons/` — 桌面入口图标：`AppIcon.{classic,joy,excite}.icns`（mac）+ 同名 256px PNG（win 转 ico + 设置页预览）
+- `mac/main.swift` — macOS 原生壳源码（WKWebView 独立 App 进程；物化时用 xcrun swiftc 编译进 .app，无 CLT 则回退 bash+浏览器）
 - `build.mjs` — 把素材内嵌进 template 生成 `lib/client.js`
 - `cordis.patch.yml` — 挂载行 + `config.desktopEntry` 默认值（enabled/icon/appName/windowSize）
 
 ## 桌面启动子功能（v2.2.0，原 dsh-desktop-entry 插件合并而来）
 
-- mac：`~/Applications/DSH Desktop.app`；win：开始菜单 `.cmd` + 桌面 `.lnk`（PNG→ICO + PowerShell WScript.Shell）
+- mac：`~/Applications/DSH Desktop.app` = **原生壳**（编译自 mac/main.swift 的独立进程，Dock 自带图标；实例配置在 Info.plist Dsh* 键；源码 hash 变更才重编译，marker `.native-<hash>`）；win：开始菜单 `.cmd` + 桌面 `.lnk`（PNG→ICO + PowerShell WScript.Shell，仍为浏览器窗口，原生壳待 WebView2）
 - 启动器逻辑：后端在线复用 → 离线 `nohup dsh web`（win `start /B`）→ 轮询就绪 → Chromium `--app` 无栏窗口；日志 `~/.dsh/logs/desktop-entry.log`
 - 图标三选一（bloub 形象）：classic=cercle·neutre（默认）/ joy=galet·hilare / excite=capsule·excite
 - 持久化：`$DSH_HOME/dsh-bloub-mood/desktop-entry.json`，优先级 持久化 > config > 默认
