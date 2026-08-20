@@ -36,8 +36,12 @@ pkill -f "dsh web" && open ~/Applications/DSH\ Desktop.app   # 3. 重启后端�
 
 ## 约定
 
-- **设置页文案极简**：一句话引导即可，不写机翻式长注释。区块标题不与行内开关文案重复
-  （标题「桌面启动 / Desktop Launch」+ 开关「已启用/已停用」，不要「桌面启动 · 已启用」）。
+- **设置页文案极简**：一句话引导即可，不写机翻式长注释；单行「标题 + 开关」布局，
+  不出现重复的状态文案（不要「桌面启动 · 已启用」这种叠加）；成功操作零提示，只显示 ⚠️ 错误。
+- **i18n（v2.3.0）**：全部 UI 文案走客户端 `locale` 服务（inject `["slots","locale"]`，
+  `ctx.locale.register(LOCALE_NS,{zh,en})` + `bind`），禁止中英混排的「中文 / English」标签；
+  设置项注册带 `locale: LOCALE_NS`，section `label` 用 `() => t("nav")` 函数形式（切换语言实时生效）；
+  新增文案必须同时在 ZH_DICT / EN_DICT 补齐。
 - 图标预览必须用 `/desktop-entry/icon/:id.png`（真实生成图），保证所见即桌面所得。
 - 换图标源图后：重跑 `scripts/build-icon.sh`（在已删除的 dsh-desktop-entry 仓库；如无则用
   sips+iconutil 从 1024px PNG 生成各尺寸 icns + 256px PNG）。
