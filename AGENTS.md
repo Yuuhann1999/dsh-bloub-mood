@@ -1,7 +1,7 @@
 # AGENTS.md — dsh-bloub-mood 本地开发指南
 
 bloub mood 心情图标插件（v2.2.0）：把 DSH web 端 logo/状态点换成 bloub 心情形象，
-并内置「桌面启动」子功能。**本地 fork，未推送 npm/GitHub**；改动后按下方流程重新构建安装。
+并内置「桌面启动」子功能。开发工作区（上游：github.com/Yuuhann1999/dsh-bloub-mood，npm: dsh-bloub-mood）；改动后按下方流程重新构建安装。
 
 ## 结构
 

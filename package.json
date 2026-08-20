@@ -1,6 +1,6 @@
 {
   "name": "dsh-bloub-mood",
-  "description": "Animated mood icon for DeepSeek Harness: favicon, sidebar wordmark and hero headline swap between bloub expression animations by session state, with 8 shapes, 12 colors and custom texts configurable in Settings. v2.2.0：内置桌面启动（macOS .app / Windows 快捷方式，共用 dsh web 后端，设置页可开关与换图标）。",
+  "description": "DeepSeek Harness 心情图标插件：把 web 端 logo/状态点换成 bloub 心情形象（8 形状 × 12 色 × 16 表情，随会话状态自动切换），内置桌面启动子功能（macOS/Windows 桌面入口共用 dsh web 后端），设置页中英双语。",
   "version": "2.3.0",
   "type": "module",
   "license": "MIT",
@@ -27,14 +27,14 @@
   },
   "files": [
     "lib",
-    "cordis.patch.yml",
-    "THIRD_PARTY_NOTICES.md",
-    "lib/client.js",
+    "assets-appicons",
     "assets-expressions/*.svg",
     "assets-scripts/*.gif",
     "client-template.js",
     "build.mjs",
-    "assets-appicons"
+    "cordis.patch.yml",
+    "README.md",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "dsh": {
     "bundle": {
