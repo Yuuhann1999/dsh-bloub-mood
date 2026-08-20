@@ -127,7 +127,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func trySpawnBackend() {
         guard !spawnTried else { return }
         spawnTried = true
-        let dsh = (info["DshBin"] as? String) ?? "dsh"
+        var dsh = (info["DshBin"] as? String) ?? "dsh"
+        // 记录的绝对路径失效（如 nvm 换 node 版本、dsh 重装到新位置）→
+        // 回退登录 shell PATH 里的裸 `dsh`，保证升级后依然能冷启动最新版
+        if dsh.hasPrefix("/") && !FileManager.default.fileExists(atPath: dsh) {
+            dsh = "dsh"
+        }
         let cwd = (info["DshServerCwd"] as? String) ?? NSHomeDirectory()
         let q = { (s: String) -> String in "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 
