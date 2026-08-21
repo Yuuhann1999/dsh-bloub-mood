@@ -376,6 +376,12 @@ window.__ModuleLoader__.load({
 				if (inner !== null) el = inner;
 			}
 			if (el === null) return;
+			randomizeExpression();
+		}
+
+		/** 随机切表情（点击 logo 触发；Slot 版品牌图标也复用） */
+		function randomizeExpression() {
+			if (!config.enabled) return;
 			var pool = EXPRESSIONS.map(function (x) { return x.id; }).filter(function (e) { return e !== manualExpr; });
 			manualExpr = pool[Math.floor(Math.random() * pool.length)];
 			applyMoodEverywhere(currentMood);
@@ -612,6 +618,7 @@ window.__ModuleLoader__.load({
 		 * 还原首页文字与 favicon。enabled=false 时由 huntAll 调用（含 observer 自愈）。
 		 */
 		function teardownAll() {
+			teardownBrandSlots();
 			if (typeof document === "undefined") return;
 			// 移除注入的 <img>（FishLogo 位）
 			var imgs = document.querySelectorAll("img.dsh-bloub-mood-logo");
@@ -758,6 +765,7 @@ window.__ModuleLoader__.load({
 				teardownAll();
 				return;
 			}
+			ensureBrandSlots();
 			if (manualExpr) {
 				setFaviconManual(manualExpr);
 				huntAllManual(manualExpr);
@@ -765,6 +773,7 @@ window.__ModuleLoader__.load({
 				setFavicon(mood);
 				huntAll(mood);
 			}
+			broadcastRefresh();
 		}
 
 		function setFaviconManual(expr) {
@@ -827,6 +836,100 @@ window.__ModuleLoader__.load({
 		function applyConfigChange() {
 			invalidateAssets();
 			applyMoodEverywhere(currentMood);
+		}
+		//#endregion
+
+		//#region 品牌位 Slot（DSH ≥ 0.1.1：官方 sidebar.brand.mark / sidebar.brand.name）
+		// 新版侧边栏移除了旧 whale-clip SVG 字标，改为官方 Slot：mark（logo 位，回退 FishLogo）
+		// 与 name（文字位，回退 "DSH Local Build"+版本徽章）。注册 Slot 渲染 bloub 动图与
+		// 自定义字标——React 原生渲染、抗重渲染；旧版（0.1.0）无此 Slot，inject 不触发，
+		// 自动走下方旧 SVG 手术回退路径。
+		var REFRESH_EVT = "dsh-bloub-mood:refresh";
+		var slotsCtx = null;
+		var brandSlotsSeen = false;
+		var brandMarkDispose = null;
+		var brandNameDispose = null;
+
+		/** 心绪/配置变化 → 广播给 Slot 组件重渲染 */
+		function broadcastRefresh() {
+			if (typeof window !== "undefined" && window.dispatchEvent) {
+				try { window.dispatchEvent(new Event(REFRESH_EVT)); } catch (e) {}
+			}
+		}
+
+		function useBloubRefresh() {
+			var st = react.useState(0);
+			react.useEffect(function () {
+				var h = function () { st[1](function (n) { return n + 1; }); };
+				window.addEventListener(REFRESH_EVT, h);
+				return function () { window.removeEventListener(REFRESH_EVT, h); };
+			}, []);
+			return st[0];
+		}
+
+		/** 品牌图标：bloub 动图（随会话状态/点击切换），点击随机换表情 */
+		function BloubBrandMark(props) {
+			useBloubRefresh();
+			if (!config.enabled) return null;
+			var size = (props && props.size) || 24;
+			var url = assetDataUrl(currentMood);
+			if (!url) return null;
+			return jsxRuntime.jsx("img", {
+				className: "dsh-bloub-mood-logo",
+				src: url,
+				alt: "",
+				onClick: function (e) {
+					e.stopPropagation();
+					e.preventDefault();
+					randomizeExpression();
+				},
+				style: { width: size + "px", height: size + "px", display: "block", objectFit: "contain" },
+			});
+		}
+
+		/** 品牌名：主字标 + 胶囊徽章（替代 "DSH Local Build"） */
+		function BloubBrandName() {
+			useBloubRefresh();
+			if (!config.enabled) return null;
+			return jsxRuntime.jsxs(react.Fragment, { children: [
+				jsxRuntime.jsx("span", {
+					style: { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+					children: config.wordText,
+				}),
+				config.badgeText
+					? jsxRuntime.jsx("span", {
+							style: {
+								flex: "none",
+								height: "16px",
+								lineHeight: "16px",
+								padding: "0 6px",
+								borderRadius: "999px",
+								fontSize: "10px",
+								letterSpacing: "0.02em",
+								background: "var(--dsw-alias-label-primary)",
+								color: "var(--dsw-alias-label-primary-inverted)",
+							},
+							children: config.badgeText,
+						})
+					: null,
+			] });
+		}
+
+		function registerBrandSlots() {
+			if (!slotsCtx || brandMarkDispose !== null) return;
+			brandMarkDispose = slotsCtx.slots.register({ name: "sidebar.brand.mark", id: SETTINGS_ID }, BloubBrandMark);
+			brandNameDispose = slotsCtx.slots.register({ name: "sidebar.brand.name", id: SETTINGS_ID }, BloubBrandName);
+		}
+
+		function teardownBrandSlots() {
+			if (brandMarkDispose !== null) { try { brandMarkDispose(); } catch (e) {} brandMarkDispose = null; }
+			if (brandNameDispose !== null) { try { brandNameDispose(); } catch (e) {} brandNameDispose = null; }
+		}
+
+		/** 停用后重新启用：Slot 声明仍在（属主固定注册），直接重挂我们的占用 */
+		function ensureBrandSlots() {
+			if (!config.enabled || !brandSlotsSeen || !slotsCtx) return;
+			if (brandMarkDispose === null) registerBrandSlots();
 		}
 		//#endregion
 
@@ -1375,6 +1478,17 @@ window.__ModuleLoader__.load({
 				"dsh-bloub-mood: dictionaries",
 			);
 			t = ctx.locale.bind(LOCALE_NS);
+
+			// 品牌位 Slot（DSH ≥ 0.1.1）：logo 与字标换成 bloub；旧版无此 Slot 自动跳过
+			slotsCtx = ctx;
+			ctx.slots.inject("sidebar.brand.mark", function () {
+				brandSlotsSeen = true;
+				registerBrandSlots();
+				return function () {
+					teardownBrandSlots();
+					brandSlotsSeen = false;
+				};
+			});
 
 			ctx.slots.inject("shell.overlay", () =>
 				ctx.slots.register(

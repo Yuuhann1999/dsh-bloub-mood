@@ -43,6 +43,9 @@ pkill -f "dsh web" && open ~/Applications/DSH\ Desktop.app   # 3. 重启后端�
   `ctx.locale.register(LOCALE_NS,{zh,en})` + `bind`），禁止中英混排的「中文 / English」标签；
   设置项注册带 `locale: LOCALE_NS`，section `label` 用 `() => t("nav")` 函数形式（切换语言实时生效）；
   新增文案必须同时在 ZH_DICT / EN_DICT 补齐。
+- **品牌位（DSH ≥ 0.1.1）走官方 Slot**：`sidebar.brand.mark`（bloub 动图）与
+  `sidebar.brand.name`（字标+徽章）注册渲染，React 原生抗重渲染；旧版 0.1.0 无此
+  Slot 自动落到 whale-clip SVG 手术回退。改品牌相关逻辑两处都要兼顾。
 - 图标预览必须用 `/desktop-entry/icon/:id.png`（真实生成图），保证所见即桌面所得。
 - 换图标源图后：重跑 `scripts/build-icon.sh`（在已删除的 dsh-desktop-entry 仓库；如无则用
   sips+iconutil 从 1024px PNG 生成各尺寸 icns + 256px PNG）。
