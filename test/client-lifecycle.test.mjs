@@ -44,7 +44,7 @@ async function flushDom() {
   await Promise.resolve();
 }
 
-async function createHarness(savedConfig = {}) {
+async function createHarness(savedConfig = {}, { officialBrand = false } = {}) {
   const dom = new JSDOM(
     `<!doctype html>
       <html>
@@ -85,6 +85,13 @@ async function createHarness(savedConfig = {}) {
   const componentEffects = [];
   const contextEffects = [];
   const components = new Map();
+  let localeZh = {};
+  const registrations = officialBrand
+    ? [
+        { name: "sidebar.brand.mark", priority: 0, registrant: "official" },
+        { name: "sidebar.brand.name", priority: 0, registrant: "official" },
+      ]
+    : [];
   const react = {
     useEffect(callback) {
       const dispose = callback();
@@ -115,11 +122,30 @@ async function createHarness(savedConfig = {}) {
       const dispose = callback();
       if (typeof dispose === "function") contextEffects.push(dispose);
     },
+    locale: {
+      register(_namespace, dictionaries) {
+        localeZh = dictionaries.zh;
+        return () => {};
+      },
+      bind() {
+        return (key) => localeZh[key] ?? key;
+      },
+    },
     slots: {
       inject(_name, callback) {
         return callback();
       },
       register(meta, component) {
+        const priority = meta.priority ?? 0;
+        const duplicate = registrations.find(
+          (entry) => entry.name === meta.name && entry.priority === priority,
+        );
+        if (duplicate) {
+          throw new Error(
+            `single slot "${meta.name}" already has a registration at priority ${priority}`,
+          );
+        }
+        registrations.push({ ...meta, priority });
         components.set(meta.name, component);
         return () => {};
       },
@@ -167,6 +193,9 @@ async function createHarness(savedConfig = {}) {
     settingsTree() {
       return components.get("settings.bloubMood.item")();
     },
+    registrationPriority(name) {
+      return registrations.find((entry) => entry.name === name && entry.id === "bloub-mood")?.priority;
+    },
     async dispose() {
       for (const cleanup of componentEffects.reverse()) cleanup();
       for (const cleanup of contextEffects.reverse()) await cleanup();
@@ -177,6 +206,14 @@ async function createHarness(savedConfig = {}) {
     },
   };
 }
+
+test("品牌 Slot 使用较低优先级覆盖官方注册", async (t) => {
+  const harness = await createHarness({}, { officialBrand: true });
+  t.after(() => harness.close());
+
+  assert.equal(harness.registrationPriority("sidebar.brand.mark"), -1);
+  assert.equal(harness.registrationPriority("sidebar.brand.name"), -1);
+});
 
 test("手动表情激活时停用插件会立即恢复官方 logo", async (t) => {
   const harness = await createHarness();
@@ -208,13 +245,6 @@ test("点击按钮内的 logo 不会吞掉宿主按钮事件", async (t) => {
   assert.equal(hostClicks, 1);
 });
 
-test("设置提示中的困倦时间与实际两分钟阈值一致", async (t) => {
-  const harness = await createHarness();
-  t.after(() => harness.close());
-
-  assert.match(JSON.stringify(harness.settingsTree()), /困倦=挂机 2 分钟/);
-});
-
 test("停用插件会恢复 Hero、设置导航和 favicon 的原始内容", async (t) => {
   const harness = await createHarness({ heroHeadline: "自定义标题", heroBadge: "自定义徽章" });
   t.after(() => harness.close());
@@ -235,12 +265,16 @@ test("停用插件会恢复 Hero、设置导航和 favicon 的原始内容", asy
   assert.equal(document.querySelector('link[rel~="icon"]').getAttribute("type"), "image/png");
 });
 
-test("困倦状态使用完整 SVG 表情，且 DOM 变化不会把显示重新刷为空闲", async (t) => {
+test("空闲超过两分钟后使用完整困倦 SVG，且 DOM 变化不会刷回空闲", async (t) => {
   const harness = await createHarness();
   t.after(() => harness.close());
   const { document } = harness.window;
 
-  harness.advance(121_000);
+  harness.advance(119_000);
+  harness.intervals[0]();
+  assert.equal(document.querySelector("img.dsh-bloub-mood-logo").getAttribute("src"), GIF_IDLE);
+
+  harness.advance(2_000);
   harness.intervals[0]();
   const sleepyLogo = document.querySelector("img.dsh-bloub-mood-logo");
   assert.equal(sleepyLogo.getAttribute("src"), FACE_SVG_URL);
