@@ -425,6 +425,8 @@ window.__ModuleLoader__.load({
 			var imgs = document.querySelectorAll("img.dsh-bloub-mood-logo");
 			for (var i = 0; i < imgs.length; i += 1) {
 				var img = imgs[i];
+				// Slot 渲染的 img（React 生命周期管理）不走鲸鱼手术的父子校验
+				if (img.closest("[data-slot]") !== null) continue;
 				var next = img.nextElementSibling;
 				var attached = next !== null && next.tagName === "svg" && isWhaleSvg(next);
 				if (!attached && img.parentNode !== null) img.parentNode.removeChild(img);
@@ -915,10 +917,20 @@ window.__ModuleLoader__.load({
 			] });
 		}
 
+		/* 官方模式（仿 dsh-client-ui-brand-official）：嵌套 inject，每个槽位一层，
+		   声明感知——无论先于/后于 sidebar 声明者激活都能装上，声明坍塌时整体撤出。
+		   注意：这两个 Slot 的 registerOptions 为 []，除 name/id 外不要带任何参数。 */
 		function registerBrandSlots() {
 			if (!slotsCtx || brandMarkDispose !== null) return;
-			brandMarkDispose = slotsCtx.slots.register({ name: "sidebar.brand.mark", id: SETTINGS_ID, priority: -1 }, BloubBrandMark);
-			brandNameDispose = slotsCtx.slots.register({ name: "sidebar.brand.name", id: SETTINGS_ID, priority: -1 }, BloubBrandName);
+			slotsCtx.slots.inject("sidebar.brand.mark", function () {
+				return slotsCtx.slots.inject("sidebar.brand.name", function () {
+					// priority: -1 —— single 槽允许按优先级遮蔽共存（lowest renders），
+					// 压过其它 priority 0 占位者（如 @xmanrui/dsh-im 的 z5）
+					brandMarkDispose = slotsCtx.slots.register({ name: "sidebar.brand.mark", id: SETTINGS_ID, priority: -1 }, BloubBrandMark);
+					brandNameDispose = slotsCtx.slots.register({ name: "sidebar.brand.name", id: SETTINGS_ID, priority: -1 }, BloubBrandName);
+					return function () { teardownBrandSlots(); };
+				});
+			});
 		}
 
 		function teardownBrandSlots() {
