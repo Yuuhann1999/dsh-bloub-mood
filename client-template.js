@@ -642,6 +642,14 @@ window.__ModuleLoader__.load({
 			for (var n = 0; n < navIcons.length; n += 1) {
 				if (navIcons[n].parentNode !== null) navIcons[n].parentNode.removeChild(navIcons[n]);
 			}
+			// Oil 品牌区：移除注入的字标/徽章 span（img 已由上方统一清理，
+			// 被隐藏的 oilBrandIcon/oilBrandText 由 restoreHostDom 账本还原）
+			var oilMarks = document.querySelectorAll(
+				"span.oilBrand span.dsh-bloub-mood-word, span.oilBrand span.dsh-bloub-mood-badge",
+			);
+			for (var o = 0; o < oilMarks.length; o += 1) {
+				if (oilMarks[o].parentNode !== null) oilMarks[o].parentNode.removeChild(oilMarks[o]);
+			}
 			// 精确还原 FishLogo、wordmark、Hero 与导航宿主节点。
 			restoreHostDom();
 			// favicon 还原
@@ -713,6 +721,69 @@ window.__ModuleLoader__.load({
 			}
 		}
 
+		/** dsh-oil-creator 品牌接管：Oil 以 priority -1 整体替换 sidebar 槽，其品牌区
+		 *  （span.oilBrand = 硬编码图标+文字）不渲染 sidebar.brand.mark 插槽，Slot 通道
+		 *  失效——直接手术其 DOM：藏 Oil 图标/文字，注入 bloub 动图与自定义字标。
+		 *  折叠栏（railBrand 内 compact 变体无文字）只换图标。React 重渲染由
+		 *  MutationObserver 自愈（同鲸鱼手术）；隐藏走 setHostStyle 账本，停用时还原。 */
+		function replaceOilBrand(mood) {
+			var brands = document.querySelectorAll("span.oilBrand");
+			for (var i = 0; i < brands.length; i += 1) {
+				var brand = brands[i];
+				var compact = brand.querySelector("span.oilBrandText") === null;
+				var oilIcon = brand.querySelector("img.oilBrandIcon");
+				var oilText = brand.querySelector("span.oilBrandText");
+				if (oilIcon !== null && oilIcon.style.display !== "none") {
+					setHostStyle(oilIcon, "display", "none", "important");
+				}
+				if (oilText !== null && oilText.style.display !== "none") {
+					setHostStyle(oilText, "display", "none", "important");
+				}
+
+				var url = assetDataUrl(mood);
+				if (!url) continue;
+				var img = brand.querySelector("img.dsh-bloub-mood-logo");
+				if (img === null) {
+					img = document.createElement("img");
+					img.className = "dsh-bloub-mood-logo";
+					img.alt = "";
+					img.setAttribute("aria-hidden", "true");
+					img.style.cssText =
+						"width:24px;height:24px;flex:none;border-radius:999px;object-fit:contain;display:inline-block;";
+					brand.insertBefore(img, brand.firstChild);
+				}
+				if (img.getAttribute("src") !== url) img.setAttribute("src", url);
+
+				if (compact) continue;
+				var word = brand.querySelector("span.dsh-bloub-mood-word");
+				if (word === null) {
+					word = document.createElement("span");
+					word.className = "dsh-bloub-mood-word";
+					word.style.cssText =
+						"min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" +
+						"font-size:16px;font-weight:650;letter-spacing:-0.03em;line-height:1;color:inherit;";
+					brand.appendChild(word);
+				}
+				if (word.textContent !== config.wordText) word.textContent = config.wordText;
+
+				var badge = brand.querySelector("span.dsh-bloub-mood-badge");
+				if (config.badgeText) {
+					if (badge === null) {
+						badge = document.createElement("span");
+						badge.className = "dsh-bloub-mood-badge";
+						badge.style.cssText =
+							"flex:none;height:16px;line-height:16px;padding:0 6px;border-radius:999px;" +
+							"font-size:10px;letter-spacing:0.02em;background:var(--dsw-alias-label-primary);" +
+							"color:var(--dsw-alias-label-primary-inverted);";
+						brand.appendChild(badge);
+					}
+					if (badge.textContent !== config.badgeText) badge.textContent = config.badgeText;
+				} else if (badge !== null && badge.parentNode !== null) {
+					badge.parentNode.removeChild(badge);
+				}
+			}
+		}
+
 		function huntAll(mood) {
 			if (typeof document === "undefined") return;
 			if (!config.enabled) {
@@ -723,6 +794,7 @@ window.__ModuleLoader__.load({
 			sweepOrphans();
 			replaceHeroText();
 			replaceSettingsNavIcon();
+			replaceOilBrand(mood);
 			var svgs = document.querySelectorAll("svg");
 			for (var i = 0; i < svgs.length; i += 1) {
 				var svg = svgs[i];

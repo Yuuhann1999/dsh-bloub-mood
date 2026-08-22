@@ -46,6 +46,10 @@ pkill -f "dsh web" && open ~/Applications/DSH\ Desktop.app   # 3. 重启后端�
 - **品牌位（DSH ≥ 0.1.1）走官方 Slot**：`sidebar.brand.mark`（bloub 动图）与
   `sidebar.brand.name`（字标+徽章）注册渲染，React 原生抗重渲染；旧版 0.1.0 无此
   Slot 自动落到 whale-clip SVG 手术回退。改品牌相关逻辑两处都要兼顾。
+- **第三方整栏替换侧边栏时**（如 dsh-oil-creator 以 priority -1 接管整个 sidebar 槽，
+  其 .oilBrand 品牌区硬编码、不渲染 sidebar.brand.mark 插槽）：Slot 通道失效，走
+  replaceOilBrand DOM 手术（藏其图标/文字 + 注入动图/字标，MutationObserver 自愈，
+  setHostStyle 账本保证停用还原，注入 img 在 [data-slot] 内不受 sweepOrphans 误删）。
 - 图标预览必须用 `/desktop-entry/icon/:id.png`（真实生成图），保证所见即桌面所得。
 - 换图标源图后：重跑 `scripts/build-icon.sh`（在已删除的 dsh-desktop-entry 仓库；如无则用
   sips+iconutil 从 1024px PNG 生成各尺寸 icns + 256px PNG）。
